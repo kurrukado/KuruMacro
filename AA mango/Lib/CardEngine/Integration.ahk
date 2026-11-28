@@ -31,7 +31,7 @@ ServiceSummerCards(force := false) {
     }
 }
 
-UnitActionAllowed(freshCard := false) {
+UnitActionAllowed(freshCard := false, freshResult := false) {
     global rblxID, mode, CARD_ACTION_BUSY, CARD_INPUT_BLOCKED, CARD_OFFER_ACTIVE
     if (!WinActive(rblxID) || CARD_ACTION_BUSY || CARD_OFFER_ACTIVE)
         return false
@@ -45,7 +45,7 @@ UnitActionAllowed(freshCard := false) {
         return false
     }
     ; Results take priority over selecting/placing/upgrading another unit.
-    return !CapysResultScreenVisible()
+    return !CapysResultScreenVisible(freshResult ? 0 : 1000)
 }
 
 CardEngineBlocksInput() {

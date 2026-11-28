@@ -104,30 +104,6 @@ CloseLeaderboard() {
     return !IsLeaderboardOpen()
 }
 
-ClosePlayerLeaderBoard() {
-    CoordMode "Pixel", "Client"
-    Sleep(300)
-    SendInput("{Tab}") ; Closes Player leaderboard
-    Sleep(300)
-    FixClick(650, 77)
-    Sleep(500)
-
-    ; Chat is handled by CloseChat(), which inspects the button before clicking.
-    ; Toggling it here as well closed the log and then reopened it.
-}
-
-GetDefaultPlacementPoints() {
-    return [
-        {x: 400, y: 300}, {x: 430, y: 300}, {x: 370, y: 300},
-        {x: 400, y: 330}, {x: 400, y: 270}, {x: 430, y: 330},
-        {x: 370, y: 330}, {x: 430, y: 270}, {x: 370, y: 270},
-        {x: 460, y: 300}, {x: 340, y: 300}, {x: 400, y: 360},
-        {x: 400, y: 240}, {x: 460, y: 330}, {x: 340, y: 330},
-        {x: 460, y: 270}, {x: 340, y: 270}, {x: 460, y: 360},
-        {x: 340, y: 360}, {x: 460, y: 240}, {x: 340, y: 240}
-    ]
-}
-
 FormatHandledRoute(route) {
     return (route = "replay" || route = "lobby" || route = "reconnected") ? route : "handled"
 }
@@ -524,17 +500,17 @@ UpgradeSingleUnit(x, y, slot, coord := 0) {
     view := {window: WinActive(rblxID), geometry: SmartPlacementGeometry(), pauseEpoch: UpgradePauseEpoch}
     if !view.window || view.geometry = "" || !UpgradeViewStable(view)
         return false
-    if CapysResultScreenVisible()
+    if CapysResultScreenVisible(1000)
         return "ended"
     if !UnitActionAllowed()
-        return CapysResultScreenVisible() ? "ended" : false
+        return CapysResultScreenVisible(1000) ? "ended" : false
 
     oldMouseMode := A_CoordModeMouse
     CoordMode "Mouse", "Client"
     panelOpened := false, clickedUnit := false, ended := false
     try {
-        ; Only cancel/close when a panel or ghost might actually be open.
-        if IsUnitPanelOpenFast() || FindSmartPlacementPanel() {
+        ; Only cancel/close when a panel is actually open.
+        if IsUnitPanelOpenFast() {
             SendEvent("q")
             Sleep(35)
             if !UpgradeViewStable(view)
@@ -552,7 +528,7 @@ UpgradeSingleUnit(x, y, slot, coord := 0) {
             Sleep(70)
             if !UpgradeViewStable(view)
                 return false
-            if !IsUnitPanelOpenFast() && !FindSmartPlacementPanel() {
+            if !IsUnitPanelOpenFast() {
                 panelFrames := 0
                 continue
             }
@@ -566,9 +542,9 @@ UpgradeSingleUnit(x, y, slot, coord := 0) {
         if !panelOpened
             return "no-panel"
 
-        ; Run Auto Ability ONCE per unit
+        ; Run Auto Ability ONCE per non-Farm unit
         if !IsObject(coord) || !coord.HasOwnProp("abilityDone") || !coord.abilityDone {
-            if AutoAbilityBox.Value
+            if AutoAbilityBox.Value && (slot < 1 || slot > 6 || GetUnitPlacementType(slot) != "Farm")
                 CheckAbility()
             if IsObject(coord)
                 coord.abilityDone := true
@@ -600,7 +576,7 @@ UpgradeSingleUnit(x, y, slot, coord := 0) {
         while (pressIdx < maxBatch) {
             if !UpgradeViewStable(view)
                 return false
-            if (!IsUnitPanelOpenFast() && !FindSmartPlacementPanel())
+            if (!IsUnitPanelOpenFast())
                 break
             if !PressUnitUpgrade(view)
                 return false
@@ -660,7 +636,7 @@ UpgradeViewStable(view) {
 CloseUpgradeSelection(view, clickOutside := false) {
     if !UpgradeViewStable(view)
         return false
-    if !IsUnitPanelOpenFast() && !FindSmartPlacementPanel()
+    if !IsUnitPanelOpenFast()
         return UpgradeViewStable(view)
     ; Close via red X in CloseUnitPanel() first; only click outside as fallback if panel stayed open
     if !CloseUnitPanel() && clickOutside {
@@ -672,55 +648,7 @@ CloseUpgradeSelection(view, clickOutside := false) {
             }
         }
     }
-    return UpgradeViewStable(view) && !IsUnitPanelOpenFast() && !FindSmartPlacementPanel() && UpgradeViewStable(view)
-}
-
-ReadUpgradeVisitStatus(view, targetLevel, &level) {
-    maxed := MaxUpgrade(&level)
-    if !UpgradeViewStable(view)
-        return "retry"
-    ; MAX may retry R on the freshly confirmed panel without a numeric read.
-    ; A numeric cap needs a readable level before R to avoid overshooting.
-    if !maxed && level < 0 && targetLevel != 999
-        return "retry"
-    if !maxed && level < targetLevel
-        return false
-    ; Require the same completion result from a fresh panel read.
-    Sleep(70)
-    if !UpgradeViewStable(view)
-        return "retry"
-    stillMax := MaxUpgrade(&confirmedLevel)
-    if !UpgradeViewStable(view) || maxed != stillMax || (!stillMax && confirmedLevel < targetLevel)
-        return "retry"
-    return stillMax ? "max" : "limit"
-}
-
-IsModeCancelOpen(&outX := 0, &outY := 0) {
-    global ModeCancel, Greenie, mode
-    if (mode = "Infinite" || mode = "Story" || mode = "Legend")
-        return IsObject(WorldSelectorState())
-
-    ; 1. Nhan dien qua anh Greenie_RGB.png cua Select World bang ImageSearch
-    greenieImg := A_ScriptDir "\GameModeImages\Greenie_RGB.png"
-    if FileExist(greenieImg) {
-        CoordMode "Pixel", "Client"
-        try {
-            if ImageSearch(&px, &py, 0, 0, 800, 599, "*60 " greenieImg) {
-                outX := px
-                outY := py
-                return true
-            }
-        }
-    }
-
-    ; 2. FindText voi dung sai 25% va vung tim kiem rong hon cho man 2K
-    if (ok := (PixelSearch(&rx, &ry, 250, 550, 310, 595, 0xDC2626, 50) || FindText(&outX, &outY, 240, 480, 530, 620, 0.25, 0.25, ModeCancel)))
-        return true
-
-    ; Do not infer the map dialog from a single red pixel. Popups and game
-    ; effects can contain the same color and send the macro into map selection
-    ; while the player is still in the lobby.
-    return false
+    return UpgradeViewStable(view) && !IsUnitPanelOpenFast() && UpgradeViewStable(view)
 }
 
 ; Walk a fixed lobby route until the map-selection dialog appears.
@@ -752,48 +680,77 @@ SummerClick(x, y) {
     FixClick(x, y)
 }
 
-MapWalk(key, ms) {
+MapWalk(keyOrEvents, ms := 0) {
     global rblxID
+    isRoute := IsObject(keyOrEvents)
+    if isRoute {
+        if !keyOrEvents.Length
+            return true
+        for ev in keyOrEvents {
+            if !IsObject(ev) || ev.Length < 3 || (ev[2] != "down" && ev[2] != "up")
+                || !RegExMatch(ev[3], "^(?:w|a|s|d|LShift)$")
+                return false
+        }
+    } else if !RegExMatch(keyOrEvents, "^[wasd]{1,2}$") || (StrLen(keyOrEvents) = 2 && (SubStr(keyOrEvents, 1, 1) = SubStr(keyOrEvents, 2, 1)
+        || (InStr(keyOrEvents, "w") && InStr(keyOrEvents, "s")) || (InStr(keyOrEvents, "a") && InStr(keyOrEvents, "d"))))
+        || ms < 20 || ms > 10000 {
+        return false
+    }
     if (tw := RefreshClientTarget()) && !WinActive("ahk_id " tw) {
         try WinActivate("ahk_id " tw)
         Sleep(100)
     }
-    if !RegExMatch(key,"^[wasd]{1,2}$") || (StrLen(key)=2 && (SubStr(key,1,1)=SubStr(key,2,1)
-        || (InStr(key,"w") && InStr(key,"s")) || (InStr(key,"a") && InStr(key,"d"))))
-        || ms<20 || ms>10000 || !MapMovementReady()
+    if !MapMovementReady()
         return false
-    WinGetClientPos(&cx,&cy,&cw,&ch,rblxID)
-    oldDelay:=A_KeyDelay, oldDuration:=A_KeyDuration
-    SetKeyDelay(-1,-1)
-    deadline:=A_TickCount+ms, nextScene:=A_TickCount+500
-    release := (*) => SendEvent("{w up}{a up}{s up}{d up}")
+    try WinGetClientPos(&cx, &cy, &cw, &ch, rblxID)
+    catch
+        return false
+    oldDelay := A_KeyDelay, oldDuration := A_KeyDuration
+    SetKeyDelay(-1, -1)
+    release := (*) => SendEvent("{w up}{a up}{s up}{d up}{LShift up}")
     OnExit(release)
-    try {
-        down:=""
-        loop parse key
-            down.="{" A_LoopField " down}"
-        SendEvent(down)
-        SetTimer(release,-ms)
-        while A_TickCount<deadline {
+    startTick := A_TickCount, nextScene := startTick + 500
+    WaitUntil(targetTick) {
+        while A_TickCount < targetTick {
             if !WinActive(rblxID) || SmartPreviewInterrupted()
                 return false
-            WinGetClientPos(&nx,&ny,&nw,&nh,rblxID)
-            if nx!=cx || ny!=cy || nw!=cw || nh!=ch
+            try WinGetClientPos(&nx, &ny, &nw, &nh, rblxID)
+            catch
                 return false
-            if A_TickCount>=nextScene && deadline-A_TickCount>500 {
+            if nx != cx || ny != cy || nw != cw || nh != ch
+                return false
+            if A_TickCount >= nextScene && targetTick - A_TickCount > 500 {
                 if !MapMovementReady()
                     return false
-                nextScene:=A_TickCount+500
+                nextScene := A_TickCount + 500
             }
-            Sleep(Min(20,Max(1,deadline-A_TickCount)))
+            Sleep(Min(20, Max(1, targetTick - A_TickCount)))
         }
         return true
+    }
+    try {
+        if isRoute {
+            baseAt := keyOrEvents[1][1]
+            for ev in keyOrEvents {
+                if !WaitUntil(startTick + (ev[1] - baseAt))
+                    return false
+                SendEvent("{" ev[3] " " ev[2] "}")
+            }
+            return MapMovementReady()
+        }
+        down := ""
+        loop parse keyOrEvents
+            down .= "{" A_LoopField " down}"
+        SendEvent(down)
+        SetTimer(release, -ms)
+        return WaitUntil(startTick + ms)
     } finally {
-        SetTimer(release,0)
+        if !isRoute
+            SetTimer(release, 0)
         try release()
         finally {
-            OnExit(release,0)
-            SetKeyDelay(oldDelay,oldDuration)
+            OnExit(release, 0)
+            SetKeyDelay(oldDelay, oldDuration)
         }
     }
 }
@@ -815,10 +772,6 @@ MapMovementReady() {
     return true
 }
 
-; Compatibility for external callers. Map routes themselves use generic helpers.
-SummerWalk(key, ms) => MapWalk(key, ms)
-SummerMovementReady() => MapMovementReady()
-
 SummerVerificationVisible() {
     global rblxID
     if (!WinExist(rblxID) && !WinExist("Roblox"))
@@ -832,20 +785,6 @@ SummerVerificationVisible() {
     } catch {
         return false
     }
-}
-
-SummerApproachQueue() {
-    ; Đè W mượt mà cho tới khi bảng Join Matchmaking mở ra (tối đa 5s)
-    SendInput("{w down}")
-    deadline := A_TickCount + 5000
-    while (A_TickCount < deadline) {
-        if RegExMatch(SummerReadUI(), "i)join\s+matchmaking")
-            break
-        Sleep(100)
-    }
-    SendInput("{w up}")
-    Sleep(200)
-    return !!RegExMatch(SummerReadUI(), "i)join\s+matchmaking")
 }
 
 SummerWaitForVerification(timeoutMs := 180000) {
@@ -1346,63 +1285,6 @@ ParseSummerTitleName(text, nameOnlyHeader := false) {
     return ""
 }
 
-AppendSummerMapPattern(name, pattern, path := "") {
-    global SummerMapPatterns
-    if !RegExMatch(name, "^[A-Za-z][A-Za-z0-9 '\-]{1,55}$")
-        throw ValueError("Invalid Summer map name")
-    if !RegExMatch(pattern, "^\|<>\*\d{1,3}\$\d{1,3}\.[0-9A-Za-z+/]+$") || !IsObject(FindText().PicInfo(pattern))
-        throw ValueError("Invalid binary Summer pattern")
-    if (path = "")
-        path := A_ScriptDir "\Lib\Image.ahk"
-    if SummerMapPatterns.Has(name)
-        return false
-    assignment := 'SummerMapPatterns["' name '"] :='
-    ; Check disk as well: no overwrite if another run already appended it.
-    if InStr(FileRead(path, "UTF-8"), assignment)
-        return false
-    FileAppend("`r`n; Summer title captured " FormatTime(, "yyyy-MM-dd HH:mm:ss")
-        . " (not tested movement)`r`n" assignment ' "' pattern '"' "`r`n", path, "UTF-8-RAW")
-    SummerMapPatterns[name] := pattern
-    return true
-}
-
-CaptureSummerMapTitle() {
-    global rblxID, SummerMapPatterns
-    if !WinActive(rblxID) || SummerVerificationVisible()
-        return ""
-    text := SummerReadUI()
-    if RegExMatch(text, "i)forecast|join\s+matchmaking|travelling\s+merchant")
-        || !RegExMatch(text, "i)vote\s+start|level\s+modifiers|enemies\s+remaining")
-        return ""
-    WinGetClientPos(&cx, &cy,,, rblxID)
-    result := OCR.FromRect(cx, cy + 40, 800, 170, "en-US", 2)
-    for line in result.Lines {
-        name := ParseSummerTitleName(line.Text)
-        if (name = "")
-            continue
-        if SummerMapPatterns.Has(name)
-            return name
-        ; Re-read the same title rectangle before storing screen pixels.
-        x := Max(0, Floor(line.x) - 3), y := Max(40, 40 + Floor(line.y) - 3)
-        w := Min(800 - x, Ceil(line.w) + 6), h := Min(210 - y, Ceil(line.h) + 6)
-        if (w < 20 || h < 8 || w > 600 || h > 70)
-            continue
-        Sleep(350)
-        if !WinActive(rblxID) || SummerVerificationVisible()
-            return ""
-        fresh := OCR.FromRect(cx + x, cy + y, w, h, "en-US", 2).Text
-        if (ParseSummerTitleName(fresh) != name)
-            continue
-        pattern := FindText().GetTextFromScreen(cx + x, cy + y, cx + x + w - 1, cy + y + h - 1, "*", 1)
-        if (pattern = "" || !FindText(&px, &py, cx + x, cy + y, cx + x + w - 1, cy + y + h - 1, 0, 0, pattern))
-            return ""
-        if AppendSummerMapPattern(name, pattern)
-            ProcessLog("Summer Event: added FindText title " name " to Image.ahk; existing patterns preserved")
-        return name
-    }
-    return ""
-}
-
 ParseSummerMapName(text) {
     ; Board/forecast in the hub must not be mistaken for a loading title.
     if RegExMatch(text, "i)summer\s+event|forecast|travelling\s+merchant")
@@ -1647,14 +1529,33 @@ InfinityMansionMovement() {
         return false
     if InfinityMansionPanelOpen()
         return true
-    if !InfinityMansionClick("Areas") || !InfinityMansionClick("Infinity Mansion")
+    view := LobbyEntryView()
+    if !IsObject(view)
+        return false
+    if !InfCastleAreasOpen(view) {
+        if !WorldClearLobbyNotices(view) || !DismissPromoPopups(4, view)
+            return false
+        if !InfinityMansionClick("Areas")
+            return false
+        openDeadline := A_TickCount + 2500
+        while A_TickCount < openDeadline {
+            view := LobbyEntryView()
+            if !IsObject(view)
+                return false
+            if InfCastleAreasOpen(view)
+                break
+            Sleep(150)
+        }
+    }
+    if !InfinityMansionClick("Infinity Mansion")
         return false
     ; Wait for the Areas overlay to disappear after the teleport selection.
     deadline := A_TickCount + 8000
     while WinActive(rblxID) && A_TickCount < deadline {
-        WinGetClientPos(&cx,&cy,&cw,&ch,rblxID)
-        text := OCR.FromRect(cx,cy,cw,ch,"en-US",2).Text
-        if !RegExMatch(text,"i)areas\s*\(click\s+to\s+teleport") {
+        view := LobbyEntryView()
+        if !IsObject(view)
+            return false
+        if !InfCastleAreasOpen(view) {
             ProcessLog("Infinity Mansion route: A3259ms -> W577ms")
             if !MapWalk("a", 3259)
                 return false
@@ -1699,15 +1600,42 @@ InfinityMansionStartQueue() {
     return InfinityMansionClick("Start",8000,true)
 }
 
-InfinityMansionQueueVisible(ui,cw) {
+InfinityMansionQueueVisible(ui, cw, ch := 599, cx := 0, cy := 0) {
     ; The small waiting/countdown text is often omitted by Windows OCR.
     ; The queue's map/room label is in the left sidebar; the room picker is central.
+    if !IsObject(ui) || RegExMatch(ui.Text, "i)select\s+difficulty|reach\s+deeper\s+rooms|open\s+portal")
+        return false
     sidebar := ""
     for line in ui.Lines {
-        if line.x < cw*.28
+        if (line.x < cw * .28 && line.y >= ch * .30 && line.y <= ch * .65)
             sidebar .= line.Text " "
     }
-    return RegExMatch(sidebar,"i)infinity\s+mansion") && RegExMatch(sidebar,"i)\broom\s*\d+")
+    if RegExMatch(sidebar, "i)infinity\s*mansion|\broom\s*\d+|waiting\s+for\s+players|game\s+will\s+begin")
+        return true
+    hasStart := false, hasCancel := false
+    try hasStart := IsObject(ui.FindString("Start", 1, false,, {x1:cw*.3, y1:ch*.65, x2:cw*.7, y2:ch*.88}))
+    try hasCancel := IsObject(ui.FindString("Cancel", 1, false,, {x1:cw*.3, y1:ch*.78, x2:cw*.7, y2:ch*.98}))
+    if !(hasStart && hasCancel)
+        return false
+    if RegExMatch(sidebar, "i)\b(?:normal|hard)\b|[pq]oom\s*\d+")
+        return true
+    if (cx || cy) {
+        sx := cw / 800, sy := ch / 599
+        for goldOnly in [true, false] {
+            txt := ""
+            try txt := ReadHighContrastText(cx + Round(10 * sx), cy + Round(200 * sy), Max(8, Round(205 * sx)), Max(8, Round(175 * sy)), 3, 0, false, false, goldOnly)
+            if RegExMatch(txt, "i)mansion|room|qoom")
+                return true
+        }
+    }
+    return false
+}
+
+OcrTryFindString(ui, needle, searchArea := 0) {
+    if !IsObject(ui)
+        return 0
+    try return IsObject(searchArea) ? ui.FindString(needle, 1, false,, searchArea) : ui.FindString(needle, 1, false)
+    return 0
 }
 
 InfinityMansionClick(label, timeoutMs := 5000, requireQueue := false) {
@@ -1718,26 +1646,69 @@ InfinityMansionClick(label, timeoutMs := 5000, requireQueue := false) {
     CoordMode "Mouse","Screen"
     try {
         while WinActive(rblxID) && A_TickCount < deadline {
-            WinGetClientPos(&cx,&cy,&cw,&ch,rblxID)
+            try WinGetClientPos(&cx,&cy,&cw,&ch,rblxID)
+            catch
+                return false
             ui := OCR.FromRect(cx,cy,cw,ch,"en-US",2)
-            if requireQueue && !InfinityMansionQueueVisible(ui,cw) {
+            if requireQueue && !InfinityMansionQueueVisible(ui,cw,ch,cx,cy) {
                 previousTarget := 0
                 Sleep(150)
                 continue
             }
             target := 0
-            try {
-                if label = "Infinity Mansion"
-                    target := ui.FindString("i)infinit\w* i)ma\w*ion",1,false,RegExMatch,
-                        {x1:cw*.2,y1:ch*.2,x2:cw*.52,y2:ch*.8})
-                else if label = "Open" {
-                    if RegExMatch(ui.Text,"i)open\s+portal")
-                        target := ui.FindString("Open",1,false,,{x1:cw*.2,y1:ch*.48,x2:cw*.42,y2:ch*.75})
+            sx := cw / 800, sy := ch / 599
+            view := {window:WinActive(rblxID), x:cx, y:cy, w:cw, h:ch, sx:sx, sy:sy}
+            if label = "Infinity Mansion" {
+                for line in ui.Lines {
+                    if (line.x >= cw*.2 && line.x <= cw*.52 && line.y >= ch*.2 && line.y <= ch*.8
+                        && RegExMatch(line.Text, "i)infinit\w*\s+ma\w*ion")) {
+                        target := line
+                        break
+                    }
                 }
-                else if requireQueue
-                    target := ui.FindString(label,1,false,,{x1:cw*.3,y1:ch*.65,x2:cw*.7,y2:ch*.88})
-                else
-                    target := ui.FindString(label)
+                if !IsObject(target) {
+                    try {
+                        hc := ReadHighContrastResult(cx+Round(160*sx),cy+Round(290*sy),Max(8,Round(250*sx)),Max(8,Round(110*sy)),3,0,false,false,false)
+                        if IsObject(hc) {
+                            for word in hc.Words {
+                                if RegExMatch(word.Text,"i)infinit|mansion") {
+                                    target := {x:Round(160*sx+word.x),y:Round(290*sy+word.y),w:Max(12,Round(word.w)),h:Max(12,Round(word.h))}
+                                    break
+                                }
+                            }
+                        }
+                    }
+                }
+                if !IsObject(target) && (RegExMatch(ui.Text,"i)areas\s*\(click\s+to\s+teleport")
+                    || WorldImageFind("World_AreasTitle.png",view,[180,110,560,195],292,33))
+                    target := {x:Round(290*sx),y:Round(320*sy),w:Round(26*sx),h:Round(24*sy)}
+            }
+            else if label = "Open" {
+                if RegExMatch(ui.Text,"i)open\s+portal")
+                    target := OcrTryFindString(ui,"Open",{x1:cw*.2,y1:ch*.48,x2:cw*.42,y2:ch*.75})
+            }
+            else if requireQueue
+                target := OcrTryFindString(ui,label,{x1:cw*.3,y1:ch*.65,x2:cw*.7,y2:ch*.88})
+            else if label = "Start"
+                target := OcrTryFindString(ui,label,{x1:cw*.35,y1:ch*.65,x2:cw*.65,y2:ch*.82})
+            else if label = "Areas"
+                target := OcrTryFindString(ui,label,{x1:cw*.88,y1:ch*.74,x2:cw,y2:ch*.92})
+            else if label = "Play Here" {
+                target := OcrTryFindString(ui,label,{x1:cw*.24,y1:ch*.40,x2:cw*.58,y2:ch*.72})
+                if !IsObject(target) {
+                    try {
+                        hc := ReadHighContrastResult(cx+Round(192*sx),cy+Round(240*sy),Max(8,Round(272*sx)),Max(8,Round(192*sy)),3,0,false,true)
+                        ph := OcrTryFindString(hc,"Play Here")
+                        if IsObject(ph)
+                            target := {x:Round(192*sx+ph.x),y:Round(240*sy+ph.y),w:Max(12,Round(ph.w)),h:Max(12,Round(ph.h))}
+                    }
+                }
+            }
+            else
+                target := OcrTryFindString(ui,label)
+            if (!IsObject(target) && label = "Areas") {
+                if WorldImageFind("World_Areas.png", view, [738,448,798,510], 44, 16, &ax, &ay, 90)
+                    target := {x:Round(ax*view.sx), y:Round(ay*view.sy), w:Round(44*view.sx), h:Round(16*view.sy)}
             }
             if IsObject(target) {
                 if !IsObject(previousTarget) || Abs(previousTarget.x-target.x)>2 || Abs(previousTarget.y-target.y)>2
@@ -1746,7 +1717,9 @@ InfinityMansionClick(label, timeoutMs := 5000, requireQueue := false) {
                     Sleep(150)
                     continue
                 }
-                WinGetClientPos(&nx,&ny,&nw,&nh,rblxID)
+                try WinGetClientPos(&nx,&ny,&nw,&nh,rblxID)
+                catch
+                    return false
                 if !WinActive(rblxID) || nx!=cx || ny!=cy || nw!=cw || nh!=ch
                     return false
                 clickX := cx+Round(target.x+target.w/2)
@@ -1766,29 +1739,6 @@ InfinityMansionClick(label, timeoutMs := 5000, requireQueue := false) {
     }
     ProcessLog("Infinity Mansion: " label " unavailable; navigation stopped")
     return false
-}
-
-InfinityMansionWalk(key, durationMs) {
-    global rblxID
-    if (key != "a" && key != "w") || durationMs < 20 || durationMs > 7000 || !WinActive(rblxID)
-        return false
-    WinGetClientPos(&cx,&cy,&cw,&ch,rblxID)
-    release := (*) => SendInput("{a up}{w up}")
-    deadline := A_TickCount + durationMs
-    try {
-        SendInput("{" key " down}")
-        SetTimer(release,-durationMs)
-        while A_TickCount < deadline {
-            WinGetClientPos(&nx,&ny,&nw,&nh,rblxID)
-            if !WinActive(rblxID) || nx!=cx || ny!=cy || nw!=cw || nh!=ch
-                return false
-            Sleep(Min(20,Max(1,deadline-A_TickCount)))
-        }
-        return true
-    } finally {
-        SetTimer(release,0)
-        release()
-    }
 }
 
 StoryMode() {
@@ -1928,8 +1878,9 @@ InfinityCastleMode() {
     if !IsObject(view) || !InfCastleMovement(view)
         return false
     label := difficulty = "Normal" ? "^(normal|easy)$" : "^hard$"
-    if !LobbyEntryLabel(view, label, [330,343,220,63], true)
+    if !InfCastleFindDifficulty(view, label, &clickX, &clickY) || !WorldClick(view, clickX, clickY)
         return false
+    Sleep(300)
     if !(MatchMaking.Value ? FindMatch() : LobbyEntryStartSolo(view))
         return false
     return RestartStage("Infinity Castle")
@@ -1952,14 +1903,6 @@ DungeonMode() {
         ; Select dungeon route and enter
         return SelectDungeonRoute()
     }
-}
-
-ClickReplay() {
-    return ClickEndMenu(120)
-}
-
-ClickNextLevel() {
-    return ClickEndMenu(260)
 }
 
 ClickReturnToLobby() {
@@ -2267,7 +2210,7 @@ TryConfirmedResultAction(view, choice, route) {
         if LobbyEntryLabel(view,pattern,[x-74,96,148,54],true,1)
             return true
     }
-    if (route = "lobby" || route = "replay") {
+    if (route = "lobby" || route = "replay" || route = "nextRoom") {
         for x in candidates {
             if !WorldViewValid(view)
                 return false
@@ -2276,6 +2219,7 @@ TryConfirmedResultAction(view, choice, route) {
                 ,Max(8,Round(148*view.sx)),Max(8,Round(54*view.sy)),3,0,false,true))
             if (route = "lobby" && (RegExMatch(norm,"returnt[o0]l[o0]bb") || (InStr(norm,"return") && CapysButtonPillKind(x) = "green")))
                 || (route = "replay" && RegExMatch(norm,"replay|retry"))
+                || (route = "nextRoom" && (RegExMatch(norm,"nextr[o0]{2}m") || (choice["hasNextRoom"] && x = buttonX && CapysButtonPillKind(x) = "gold")))
                 return WorldClick(view,x,121)
         }
     }
@@ -2673,11 +2617,15 @@ LobbyEntryLabel(view, pattern, region, click := false, attempts := 12) {
 }
 
 LobbyEntryStartSolo(view) {
-    if !LobbyEntryLabel(view,"^(select|start)$",[332,406,135,57],true)
-        || !LobbyEntryLabel(view,"^play here$",[252,293,159,93],true)
-        || !LobbyEntryLabel(view,"^start$",[288,424,225,78],true)
+    if !LobbyEntryLabel(view,"^play here$",[252,293,159,93],false,1) {
+        if !LobbyEntryLabel(view,"^(select|start)$",[332,406,135,57],true)
+            return false
+    }
+    if !LobbyEntryLabel(view,"^play here$",[252,293,159,93],true)
         return false
-    return true
+    if !LobbyEntryLabel(view,"^start$",[288,424,225,78],false,1)
+        LobbyEntryLabel(view,"^open$",[186,320,142,72],true,4)
+    return LobbyEntryLabel(view,"^start$",[288,424,225,78],true)
 }
 
 PortalSearch(view?, name := "") {
@@ -2728,18 +2676,6 @@ PortalMovement(name := "") {
         return false
     ProcessLog("Portal: selected item and started its queue")
     return true
-}
-
-EnterNavMode(steps) {
-    SendInput("{LShift down}\{LShift up}") ; enable nav key
-    loop steps {
-        SendInput("{Down}")
-        Sleep (500)
-    }
-    Sleep(500)
-    SendInput("{Enter}")
-    Sleep(500)
-    SendInput("{LShift down}\{LShift up}") ; disable nav key
 }
 
 ReadDailyInfiniteQuests() {
@@ -3063,26 +2999,155 @@ RaidMovement(view?) {
     return LobbyEntryLabel(view,cards,[612,205,185,251])
 }
 
+InfCastleMatchWord(ui, view, region, pattern, &clickX, &clickY) {
+    if !IsObject(ui) || !WorldViewValid(view)
+        return false
+    for word in ui.Words {
+        cleanWord := RegExReplace(StrLower(Trim(word.Text)), "[^a-z]", "")
+        if (cleanWord != "" && RegExMatch(cleanWord, pattern)) {
+            clickX := region[1] + (word.x + word.w / 2) / view.sx
+            clickY := region[2] + (word.y + word.h / 2) / view.sy
+            return true
+        }
+    }
+    return false
+}
+
+InfCastleHasDifficultyBoxPixels(view) {
+    if !WorldViewValid(view)
+        return false
+    hdc := DllCall("user32\GetDC", "Ptr", 0, "Ptr")
+    if !hdc
+        return false
+    greenHits := 0, redHits := 0
+    try {
+        y := 358
+        while y <= 400 {
+            syY := view.y + Round(y * view.sy)
+            x := 398
+            while x <= 444 {
+                c := DllCall("gdi32\GetPixel", "Ptr", hdc, "Int", view.x + Round(x * view.sx), "Int", syY, "UInt")
+                if (c != 0xFFFFFFFF) {
+                    r := c & 255, g := (c >> 8) & 255, b := (c >> 16) & 255
+                    if (g >= 110 && g - r >= 40 && g - b >= 20)
+                        greenHits++
+                }
+                x += 4
+            }
+            x := 465
+            while x <= 511 {
+                c := DllCall("gdi32\GetPixel", "Ptr", hdc, "Int", view.x + Round(x * view.sx), "Int", syY, "UInt")
+                if (c != 0xFFFFFFFF) {
+                    r := c & 255, g := (c >> 8) & 255, b := (c >> 16) & 255
+                    if (r >= 140 && r - g >= 55 && r - b >= 55)
+                        redHits++
+                }
+                x += 4
+            }
+            y += 4
+        }
+    } finally {
+        DllCall("user32\ReleaseDC", "Ptr", 0, "Ptr", hdc)
+    }
+    return greenHits >= 4 || redHits >= 4
+}
+
+InfCastleBoardPresent(view) {
+    if !WorldViewValid(view)
+        return false
+    if InfinityMansionPanelOpen()
+        return true
+    text := CapysOcrRect(220, 165, 360, 295, 2, true)
+    return WorldViewValid(view) && (RegExMatch(text, "i)select\s+difficulty")
+        || (RegExMatch(text, "i)\broom\b") && RegExMatch(text, "i)\bstart\b")))
+}
+
+InfCastleFindDifficulty(view, targetPattern, &clickX := 0, &clickY := 0, attempts := 12) {
+    region := [300, 320, 280, 120]
+    loop attempts {
+        if !WorldViewValid(view)
+            return false
+        ui := WorldReadRegion(view, region*)
+        if InfCastleMatchWord(ui, view, region, targetPattern, &clickX, &clickY)
+            return true
+        try {
+            hc := ReadHighContrastResult(view.x + Round(region[1] * view.sx), view.y + Round(region[2] * view.sy)
+                , Max(8, Round(region[3] * view.sx)), Max(8, Round(region[4] * view.sy)), 3, 0, false, true)
+            if InfCastleMatchWord(hc, view, region, targetPattern, &clickX, &clickY)
+                return true
+        }
+        if InfCastleHasDifficultyBoxPixels(view) && InfCastleBoardPresent(view) {
+            if InStr(targetPattern, "normal") {
+                clickX := 421, clickY := 382
+                return true
+            }
+            if InStr(targetPattern, "hard") {
+                clickX := 487, clickY := 382
+                return true
+            }
+        }
+        if A_Index < attempts
+            Sleep(150)
+    }
+    if attempts > 1
+        ProcessLog("Infinity Castle: difficulty unavailable (" targetPattern ")")
+    return false
+}
+
+InfCastleAreasOpen(view) {
+    if !WorldViewValid(view)
+        return false
+    if WorldImageFind("World_AreasTitle.png", view, [180, 110, 560, 195], 292, 33)
+        return true
+    text := CapysOcrRect(150, 70, 500, 140, 2, true)
+    return WorldViewValid(view) && !!RegExMatch(text, "i)areas\s*\(click\s+to\s+teleport|infinity\s+castle")
+}
+
 InfCastleMovement(view?) {
     if !IsSet(view)
         view := LobbyEntryView()
     if !IsObject(view)
         return false
-    labels := "i)^(normal|easy|hard)$"
-    if LobbyEntryLabel(view,labels,[330,343,220,63],false,1)
+    labels := "^(normal|easy|hard)$"
+    if InfCastleFindDifficulty(view, labels,,, 1)
         return true
-    if !WorldClick(view,765,475)
+    if !WorldClearLobbyNotices(view) || !DismissPromoPopups(4, view)
         return false
+    if !WorldClick(view, 765, 475)
+        return false
+
+    openDeadline := A_TickCount + 3000
+    areasOpened := false
+    while A_TickCount < openDeadline && WorldViewValid(view) {
+        if InfCastleAreasOpen(view) {
+            areasOpened := true
+            break
+        }
+        Sleep(150)
+    }
+    if !areasOpened {
+        ProcessLog("Infinity Castle: Areas menu did not open")
+        return false
+    }
+
+    if !LobbyEntryLabel(view, "i)infinity\s+castle", [180, 120, 440, 360], true, 2) {
+        if !WorldClick(view, 370, 330)
+            return false
+    }
+
+    closeDeadline := A_TickCount + 5000
+    while A_TickCount < closeDeadline && WorldViewValid(view) {
+        if !InfCastleAreasOpen(view)
+            break
+        Sleep(150)
+    }
     Sleep(300)
-    if !WorldClick(view,370,330)
+    if !WorldViewValid(view) || !MapWalk("w", 500)
         return false
     Sleep(500)
-    if !WorldViewValid(view) || !MapWalk("w",500)
+    if !WorldViewValid(view) || !MapWalk("a", 4000)
         return false
-    Sleep(500)
-    if !WorldViewValid(view) || !MapWalk("a",4000)
-        return false
-    return LobbyEntryLabel(view,labels,[330,343,220,63])
+    return InfCastleFindDifficulty(view, labels,,, 12)
 }
 
 ; Roblox keeps showing "Don't Miss Out!" event toasts in the top-right corner.
@@ -3211,25 +3276,6 @@ ReadyMatchmakingQueue() {
     return !!RegExMatch(text,"i)\b(?:finding\s+(?:a\s+)?match|matchmaking\s+in\s+progress|waiting\s+for\s+players|teleporting)\b")
 }
 
-GetLegendDownArrows(map) {
-    switch map {
-        case "Magic Hills": return 1
-        case "Space Center": return 3
-        case "Fabled Kingdom": return 4
-        case "Virtual Dungeon": return 6
-        case "Dungeon Throne": return 7
-        case "Rain Village": return 8
-    }
-}
-
-GetLegendActDownArrows(LegendActDropdown) {
-    switch LegendActDropdown {
-        case "Act 1": return 1
-        case "Act 2": return 2
-        case "Act 3": return 3
-    }
-}
-
 GetRaidDownArrows(map) {
     switch map {
         case "Sacred Planet": return 2
@@ -3246,98 +3292,6 @@ GetRaidActDownArrows(RaidActDropdown) {
         case "Act 4": return 4
         case "Act 5": return 5
     }
-}
-
-Zoom() {
-    global rblxID
-
-    ; Keep the camera in third person. The old routine zoomed all the way in,
-    ; clicked the game view (rotating the camera), then tried to reverse it.
-    ; That could leave Roblox stuck in first person during long runs.
-    if WinExist(rblxID)
-        WinActivate(rblxID)
-    oldMouseMode := A_CoordModeMouse
-    CoordMode "Mouse", "Client"
-    FixMove(400, 300)
-    loop 20 {
-        SendEvent("{WheelDown}")
-        Sleep(50)
-    }
-    CoordMode "Mouse", oldMouseMode
-}
-
-TpSpawn() {
-    global rblxID
-
-    if WinExist(rblxID)
-        WinActivate(rblxID)
-    oldMouseMode := A_CoordModeMouse
-    oldPixelMode := A_CoordModePixel
-    CoordMode "Mouse", "Client"
-    CoordMode "Pixel", "Client"
-    try {
-        FixClick(26, 570) ; open Roblox settings
-        Sleep(450)
-
-        ; The panel reopens at its last scroll position, so scan what is already
-        ; on screen before nudging the list. Resetting to the top every time cost
-        ; about twenty seconds and was never needed.
-        ; The panel reopens wherever it was left, so reset to the top with a few
-        ; cheap wheel-ups first; then the downward search always starts from the
-        ; same place instead of depending on the previous run's scroll position.
-        FixMove(400, 300)
-        loop 18 {
-            SendInput("{WheelUp}")
-            Sleep(25)
-        }
-
-        Sleep(200)
-
-        ; The Gameplay section now has Disable Auto-Open Upgrade UI.
-        ; Keep its value and locate the teleport row by its current label.
-        WinGetClientPos(&cx, &cy,,, rblxID)
-        try {
-            settings := OCR.FromRect(cx + 230, cy + 190, 260, 250, "en-US", 2)
-            row := settings.FindString("Teleport back to Spawn")
-            if IsObject(row) {
-                rowY := Round(190 + row.y + row.h / 2 + 5)
-                if (rowY >= 190 && rowY <= 430 && ArrowNear(524, rowY)) {
-                    FixClick(524, rowY)
-                    ProcessLog("Clicked Teleport back to Spawn")
-                    Sleep(500)
-                } else
-                    ProcessLog("Could not verify the Teleport back to Spawn button")
-            }
-        } catch {
-            ProcessLog("Could not read the Teleport back to Spawn row")
-        }
-
-        FixClick(581, 148) ; close settings
-
-        Sleep(250)
-    } finally {
-        CoordMode "Mouse", oldMouseMode
-        CoordMode "Pixel", oldPixelMode
-    }
-    PlacementCamera()
-}
-
-IsControlPixel(x, y) {
-    c := PixelGetColor(x, y, "RGB")
-    r := (c >> 16) & 0xFF
-    g := (c >> 8) & 0xFF
-    b := c & 0xFF
-
-    ; The arrow buttons are #3C3C3C (60,60,60) and the panel rows #1A1A1A, so
-    ; the window has to start below 60 or every button is rejected.
-    return (Abs(r - g) < 22 && Abs(g - b) < 22 && r >= 45 && r <= 130)
-}
-
-ArrowNear(x, y) {
-    ; The row pitch measured on the live panel is ~53px, but the button circle
-    ; centre drifts a few pixels with the row text height, so probe around it.
-
-    return (IsControlPixel(x, y) || IsControlPixel(x, y - 4) || IsControlPixel(x, y + 4) || IsControlPixel(x, y - 8) || IsControlPixel(x, y + 8))
 }
 
 ; Roblox paints the chat button as a solid white speech bubble while the log is
@@ -3520,11 +3474,11 @@ HandleMapMovement(MapName) {
             return MoveForDungeonThrone()
         case "Rain Village":
             return MoveForRainVillage()
-        case "Ant Kingdom":
+        case "Ant Kingdom", "Ant Kingdom [Midnight]":
             return MoveForAntKingdom()
         case "Magic Town":
             return MoveForMagicTown()
-        case "Magic Hill", "Magic Hills":
+        case "Magic Hill", "Magic Hills", "Magic Hills [Elf Invasion]":
             return MoveForMagicHill()
         case "Misty Village", "Misty Infinite", "Misty Tower":
             return MoveForMistyVillage()
@@ -3534,6 +3488,8 @@ HandleMapMovement(MapName) {
             return MoveForFiendCity()
         case "Spirit World":
             return MoveForSpiritWorld()
+        case "Spirit Town", "Spirit Invasion":
+            return MoveForSpiritTown()
         case "Haunted Academy":
             return MoveForHauntedAcademy()
         case "Space Center":
@@ -3554,7 +3510,7 @@ HandleMapMovement(MapName) {
             return MoveForSandVillage()
         case "Otherworldly Plane":
             return MoveForOtherworldlyPlane()
-        case "Future City":
+        case "Future City", "Future City [Tyrant's Invasion]":
             return MoveForFutureCity()
         case "Strange Town":
             return MoveForStrangeTown()
@@ -3568,11 +3524,11 @@ HandleMapMovement(MapName) {
             return MoveForHauntedMansion()
         case "Alien Spaceship":
             return MoveForAlienSpaceship()
-        case "Fabled Kingdom":
+        case "Fabled Kingdom", "Fabled Kingdom [Generals]":
             return MoveForFabledKingdom()
-        case "Ruined City":
+        case "Ruined City", "Ruined City [Midnight]", "Ruined City [The Menace]":
             return MoveForRuinedCity()
-        case "Adventure Town":
+        case "Adventure Town", "Adventurer Town":
             return MoveForAdventureTown()
         default:
             ProcessLog("No movement route for " MapName "; continuing normal placement at current position")
@@ -3655,23 +3611,11 @@ MoveForDungeonThrone() {
 }
 
 MoveForSnowyKingdom() {
-    ProcessLog("Snowy Kingdom movement: W3500ms -> D2000ms -> W1950ms -> A350ms")
-    if !MapWalk("w", 3500)
-        return false
-    Sleep(150)
-    if !MapWalk("d", 640)
-        return false
-    Sleep(150)
-    if !MapWalk("d", 1360)
-        return false
-    Sleep(150)
-    if !MapWalk("w", 1950)
-        return false
-    Sleep(150)
-    if !MapWalk("a", 350)
-        return false
-    ProcessLog("Snowy Kingdom movement complete; keys released")
-    return true
+    ProcessLog("Snowy Kingdom movement (Capys)")
+    return MapWalk([
+        [1259,"down","w"],[1763,"down","d"],[2403,"up","d"],[3443,"down","d"],[4803,"up","w"],
+        [5907,"down","w"],[6819,"up","d"],[7859,"up","w"],[8203,"down","a"],[8555,"up","a"]
+    ])
 }
 
 MoveForNavyBay() {
@@ -3717,19 +3661,22 @@ MoveForSpiritWorld() {
     return true
 }
 
+MoveForSpiritTown() {
+    ProcessLog("Spirit Town movement (Capys)")
+    return MapWalk([
+        [888,"down","s"],[3488,"up","s"],[3672,"down","a"],[6001,"up","a"]
+    ])
+}
+
 MoveForAntKingdom() {
-    ProcessLog("Ant Kingdom movement: A+S5000ms")
-    if !MapWalk("as", 5000)
-        return false
-    ProcessLog("Ant Kingdom movement: A+S released; wait500ms")
-    Sleep(500)
-    ProcessLog("Ant Kingdom movement: A+W6000ms")
-    if !MapWalk("aw", 6000)
-        return false
-    ProcessLog("Ant Kingdom movement: A+W released; wait500ms")
-    Sleep(500)
-    ProcessLog("Ant Kingdom movement complete; all movement keys released")
-    return true
+    ProcessLog("Ant Kingdom movement (Capys)")
+    return MapWalk([
+        [808,"down","s"],[1256,"up","s"],[1576,"down","a"],[2543,"up","a"],
+        [2728,"down","s"],[3304,"down","a"],[4544,"up","a"],[4792,"down","a"],
+        [5416,"up","a"],[5616,"down","a"],[5905,"up","a"],[6336,"down","a"],
+        [7232,"up","s"],[9144,"down","w"],[9640,"up","a"],[10152,"down","a"],
+        [10712,"up","w"],[11177,"down","w"],[11256,"up","a"],[12609,"up","w"]
+    ])
 }
 
 MoveForMagicTown() {
@@ -3747,16 +3694,15 @@ MoveForMagicTown() {
 }
 
 MoveForMagicHill() {
-    if !MapWalk("w", 200)
-        return false
-    Sleep(500)
-    if !MapWalk("wd", 2000)
-        return false
-    Sleep(500)
-    if !MapWalk("w", 9500)
-        return false
-    Sleep(600)
-    return true
+    ProcessLog("Magic Hills movement (Capys)")
+    return MapWalk([
+        [488,"down","a"],[2408,"down","w"],[3809,"up","w"],[5009,"down","s"],[5833,"up","s"],
+        [6272,"down","s"],[6670,"up","s"],[7121,"down","s"],[8425,"up","s"],[10408,"down","s"],
+        [10978,"up","a"],[11800,"down","a"],[12208,"up","s"],[14112,"down","w"],[14280,"up","w"],
+        [14632,"down","s"],[14800,"up","s"],[15112,"down","s"],[15296,"up","s"],[15825,"down","s"],
+        [16720,"up","s"],[17929,"down","w"],[19520,"up","w"],[20032,"down","w"],[20760,"up","w"],
+        [21137,"down","w"],[22425,"up","a"],[22464,"up","w"]
+    ])
 }
 
 MoveForHauntedAcademy() {
@@ -3799,9 +3745,12 @@ MoveForCursedFestival() {
 }
 
 MoveForNightmareTrain() {
-    if !MapWalk("a", 1800)
-        return false
-    return true
+    ProcessLog("Nightmare Train movement (Capys)")
+    return MapWalk([
+        [1150,"down","a"],[2125,"down","LShift"],[4052,"up","LShift"],[4717,"down","w"],
+        [7477,"up","w"],[8040,"down","s"],[9871,"up","a"],[10306,"down","a"],
+        [11164,"up","a"],[11695,"down","a"],[12883,"up","s"],[13026,"up","a"]
+    ])
 }
 
 MoveForAirCraft() {
@@ -3936,14 +3885,10 @@ MoveForSkyAircraft() {
 }
 
 MoveForWalledCity() {
-    ProcessLog("Walled City movement: A1130ms -> S540ms")
-    if !MapWalk("a", 1130)
-        return false
-    Sleep(150)
-    if !MapWalk("s", 540)
-        return false
-    ProcessLog("Walled City movement complete; keys released")
-    return true
+    ProcessLog("Walled City movement (Capys)")
+    return MapWalk([
+        [619,"down","a"],[1747,"down","s"],[1859,"up","s"],[2631,"up","a"],[2747,"down","s"],[3283,"up","s"]
+    ])
 }
 
 MoveForHauntedMansion() {
@@ -3976,51 +3921,26 @@ MoveForHauntedMansion() {
 }
 
 MoveForAlienSpaceship() {
-    ProcessLog("Alien Spaceship movement: A560ms -> W1350ms")
-    if !MapWalk("a", 560)
-        return false
-    Sleep(150)
-    if !MapWalk("w", 1350)
-        return false
-    ProcessLog("Alien Spaceship movement complete; keys released")
-    return true
+    ProcessLog("Alien Spaceship movement (Capys)")
+    return MapWalk([
+        [562,"down","a"],[1126,"down","w"],[1782,"up","w"],[2656,"down","w"],[2704,"up","a"],[3352,"up","w"]
+    ])
 }
 
 MoveForRuinedCity() {
-    ProcessLog("Ruined City movement")
-    if !MapWalk("wd", 830)
-        return false
-    Sleep(150)
-    if !MapWalk("d", 3300)
-        return false
-    Sleep(150)
-    if !MapWalk("w", 255)
-        return false
-    Sleep(150)
-    if !MapWalk("d", 360)
-        return false
-    ProcessLog("Ruined City movement complete; keys released")
-    return true
+    ProcessLog("Ruined City movement (Capys)")
+    return MapWalk([
+        [665,"down","w"],[673,"down","d"],[1500,"up","w"],[4800,"down","w"],[5055,"up","w"],[5412,"up","d"]
+    ])
 }
 
 MoveForAdventureTown() {
-    ProcessLog("Adventure Town movement")
-    if !MapWalk("wd", 1420)
-        return false
-    Sleep(150)
-    if !MapWalk("w", 1960)
-        return false
-    Sleep(150)
-    if !MapWalk("d", 2535)
-        return false
-    Sleep(150)
-    if !MapWalk("w", 690)
-        return false
-    Sleep(150)
-    if !MapWalk("a", 600)
-        return false
-    ProcessLog("Adventure Town movement complete; keys released")
-    return true
+    ProcessLog("Adventure Town movement (Capys)")
+    return MapWalk([
+        [922,"down","d"],[924,"down","w"],[2344,"up","d"],[4304,"up","w"],
+        [4610,"down","d"],[6219,"down","w"],[6895,"up","d"],[7977,"down","d"],
+        [8225,"up","d"],[8919,"up","w"],[9265,"down","a"],[9862,"up","a"]
+    ])
 }
 
 ResolveSelectedMap() {
@@ -4338,15 +4258,20 @@ PlaceUnit(x, y, slot := 1, &abilityDone := false, greenOnly := false) {
     oldMouseMode := A_CoordModeMouse
     CoordMode "Mouse", "Client"
     try {
-        SendEvent("q")
-        if (IsUnitPanelOpenFast() || FindSmartPlacementPanel()) {
+        if IsUnitPanelOpenFast() {
+            SendEvent("q")
             if !CloseUpgradeSelection(view) || !UpgradeViewStable(view)
                 return "interrupted"
         }
         if greenOnly && !SmartCapturePreviewReference(x, y, slot, true)
             return "interrupted"
-        if !SmartPressSlotKey(slot)
+        if slot < 1 || slot > 6 || !UpgradeViewStable(view) || !UnitActionAllowed()
             return "interrupted"
+        oldKeyDelay := A_KeyDelay, oldKeyDuration := A_KeyDuration
+        SetKeyDelay(-1, -1)
+        try SendEvent("{" slot "}")
+        finally SetKeyDelay(oldKeyDelay, oldKeyDuration)
+        Sleep(greenOnly ? 25 : 70)
         if greenOnly {
             FixMove(x, y)
             if SmartWaitPreviewReady(x, y, 1200, &details, true) != "ready" {
@@ -4355,10 +4280,10 @@ PlaceUnit(x, y, slot := 1, &abilityDone := false, greenOnly := false) {
                 return false
             }
         }
-        if !UpgradeViewStable(view) || !UnitActionAllowed(true)
+        if !UpgradeViewStable(view) || !UnitActionAllowed()
             return "interrupted"
         FixClick(x, y)
-        confirmed := UnitPlaced(&abilityDone, view)
+        confirmed := UnitPlaced(&abilityDone, view, slot)
         if (confirmed = false && UpgradeViewStable(view) && UnitActionAllowed())
             SendEvent("q")
         return confirmed
@@ -4423,7 +4348,7 @@ FindUnitMaxImage(view, filename, region, width, height) {
     }
 }
 
-UnitPlaced(&abilityDone := false, view := 0) {
+UnitPlaced(&abilityDone := false, view := 0, slot := 0) {
     global rblxID, mode, AutoAbilityBox
     abilityDone := false
     confirmed := WaitForPlacedUnitPanel(view,&panelKind)
@@ -4439,7 +4364,7 @@ UnitPlaced(&abilityDone := false, view := 0) {
         if IsSet(mode) && mode = "Summer Event" && ServiceSummerCards()
             return true
         if (!IsObject(view) || UpgradeViewStable(view)) && UnitActionAllowed() {
-            if AutoAbilityBox.Value
+            if AutoAbilityBox.Value && (slot < 1 || slot > 6 || GetUnitPlacementType(slot) != "Farm")
                 CheckAbility()
             abilityDone := true
             if !IsObject(view) || UpgradeViewStable(view)
@@ -4448,7 +4373,7 @@ UnitPlaced(&abilityDone := false, view := 0) {
         return true
     }
 
-    if !UnitActionAllowed(true)
+    if !UnitActionAllowed()
         return CapysResultScreenVisible(1000) ? "ended" : "uncertain"
     if IsObject(view) && !UpgradeViewStable(view)
         return "uncertain"
@@ -4473,9 +4398,7 @@ WaitForPlacedUnitPanel(view, &panelKind) {
     loop 4 {
         if !WinActive(rblxID) || (IsObject(view) && !UpgradeViewStable(view))
             return "uncertain"
-        panel := IsUnitPanelOpenFast(&kind)
-        if !panel
-            kind := FindSmartPlacementPanel() ? "smart" : ""
+        kind := IsUnitPanelOpenFast(&fastKind) ? fastKind : ""
         if !WinActive(rblxID) || (IsObject(view) && !UpgradeViewStable(view))
             return "uncertain"
         if kind != "" && kind = previous {
@@ -4487,93 +4410,6 @@ WaitForPlacedUnitPanel(view, &panelKind) {
             Sleep(80)
     }
     return false
-}
-
-RecheckSummerPlacement(x, y, originalWindow) {
-    global rblxID
-    if SmartPreviewInterrupted(true) || !UnitActionAllowed()
-        return "uncertain"
-    try WinGetClientPos(&cx, &cy, &cw, &ch, rblxID)
-    catch
-        return "uncertain"
-    if cx != originalWindow.x || cy != originalWindow.y || cw != originalWindow.w || ch != originalWindow.h
-        return "uncertain"
-    SendEvent("q")
-    if !CloseUnitPanel() || SmartPreviewInterrupted(true) || !UnitActionAllowed()
-        return "uncertain"
-    try WinGetClientPos(&nx, &ny, &nw, &nh, rblxID)
-    catch
-        return "uncertain"
-    if nx != cx || ny != cy || nw != cw || nh != ch
-        return "uncertain"
-    ; Select the existing unit at the original point with no slot key pressed.
-    ProcessLog("Smart: rechecking the last placement after the Summer card")
-    deadline := A_TickCount + 1000
-    FixClick(x, y)
-    confirmed := WaitForSmartPlacement(deadline)
-    return confirmed = "card-interrupted" ? "uncertain" : confirmed
-}
-
-RecheckSmartPlacement(point, slot, geometry) {
-    global rblxID
-    if SmartPreviewInterrupted(true) || !UnitActionAllowed()
-        return "uncertain"
-    if SmartPlacementGeometry() != geometry || WinExist(rblxID) != point.window
-        return "uncertain"
-
-    oldMouseMode := A_CoordModeMouse
-    CoordMode "Mouse", "Client"
-    try {
-        ; Clear the ghost before opening a panel at the original point.
-        SendEvent("q")
-        if !CloseUnitPanel() || SmartPreviewInterrupted(true) || !UnitActionAllowed()
-            return "uncertain"
-        if SmartPlacementGeometry() != geometry || WinExist(rblxID) != point.window
-            return "uncertain"
-        FixClick(point.x, point.y)
-        confirmed := WaitForSmartPlacement(A_TickCount + 1000, 0, geometry, point.window)
-        if SmartPlacementGeometry() != geometry || WinExist(rblxID) != point.window || !UnitActionAllowed()
-            return "uncertain"
-        if confirmed = true && point.count = "" {
-            CheckAbility()
-            CloseUnitPanel()
-            return true
-        }
-        if confirmed = "uncertain" || confirmed = "card-interrupted" || point.count = ""
-            return "uncertain"
-
-        ; A panel can belong to a nearby unit. Check the selected slot when a baseline exists.
-        if confirmed && !CloseUnitPanel()
-            return "uncertain"
-        if !SmartPressSlotKey(slot)
-            return "uncertain"
-        try {
-            count := SmartReadSelectedCount(slot)
-            if count = "" || SmartReadSelectedCount(slot) != count
-                return "uncertain"
-            if SmartPlacementGeometry() != geometry || WinExist(rblxID) != point.window || !UnitActionAllowed()
-                return "uncertain"
-        } finally {
-            if !SmartPreviewInterrupted(true) && UnitActionAllowed()
-                SendEvent("q")
-        }
-        if count = point.count
-            return false
-        if count = point.count + 1 {
-            if SmartPlacementGeometry() != geometry || WinExist(rblxID) != point.window
-                || SmartPreviewInterrupted(true) || !UnitActionAllowed()
-                return true
-            FixClick(point.x, point.y)
-            if WaitForSmartPlacement(A_TickCount + 1000, 0, geometry, point.window) = true && UnitActionAllowed() {
-                CheckAbility()
-                CloseUnitPanel()
-            }
-            return true
-        }
-        return "uncertain"
-    } finally {
-        CoordMode "Mouse", oldMouseMode
-    }
 }
 
 FastPixelIsRed(hdc, x, y) {
@@ -4678,11 +4514,10 @@ CloseUnitPanel(force := false, fastPanel := false) {
         return false
 
     isOpen := IsUnitPanelOpenFast(&kind, &kx, &ky)
-    smartOpen := !isOpen && FindSmartPlacementPanel()
-    if (!isOpen && !smartOpen) {
+    if !isOpen {
         if (force && IsSet(mode) && InStr(mode, "Misty") && IsDefensePanelOpen()) {
             DismissDefensePanel()
-            return !IsUnitPanelOpenFast() && !FindSmartPlacementPanel()
+            return !IsUnitPanelOpenFast()
         }
         if !force
             return true
@@ -4694,7 +4529,7 @@ CloseUnitPanel(force := false, fastPanel := false) {
         loop 3 {
             if IsUnitPanelOpenFast(&kind, &kx, &ky) {
                 ; Use detected panel close button coordinates
-            } else if FindSmartPlacementPanel() {
+            } else if (force && FindSmartPlacementPanel()) {
                 kx := (A_Index = 1) ? 277 : 638
                 ky := (A_Index = 1) ? 228 : 549
             } else {
@@ -4707,13 +4542,13 @@ CloseUnitPanel(force := false, fastPanel := false) {
             sx := cw / 800, sy := ch / 599
             FixClick(cx + Round(kx * sx), cy + Round(ky * sy))
             Sleep(60)
-            if !IsUnitPanelOpenFast() && !FindSmartPlacementPanel()
+            if !IsUnitPanelOpenFast()
                 return true
         }
     } finally {
         CoordMode "Mouse", oldMouseMode
     }
-    return !IsUnitPanelOpenFast() && !FindSmartPlacementPanel() && WinActive("ahk_id " targetWin)
+    return !IsUnitPanelOpenFast() && WinActive("ahk_id " targetWin)
 }
 
 CheckAbility() {
@@ -4852,15 +4687,32 @@ CapysNormalize(text) {
 CapysReadVote(&x, &y, &boardVisible := false) {
     global mode
     boardVisible := false
-    if (mode = "Summer Event" || mode = "Infinity Mansion")
+    if (mode = "Summer Event")
         return false
     if !CapysGetClientBox(&cx, &cy, &cw, &ch)
         return false
-    text := CapysOcrRect(290, 25, 230, 125, 2, true)
+    text := CapysOcrRect(290, 25, 230, 125, 2, false)
+    norm := CapysNormalize(text)
+    if !InStr(norm, "votestart") {
+        text3 := CapysOcrRect(290, 25, 230, 125, 3, false)
+        norm3 := CapysNormalize(text3)
+        if (text3 != "") {
+            text := Trim(text "`n" text3)
+            norm := CapysNormalize(text)
+        }
+        if !InStr(norm, "votestart") {
+            textG := CapysOcrRect(290, 25, 230, 125, 3, true, false, true)
+            textW := CapysOcrRect(290, 25, 230, 125, 3, true, true, false)
+            combined := Trim(text "`n" textG "`n" textW)
+            if (combined != "") {
+                text := combined
+                norm := CapysNormalize(text)
+            }
+        }
+    }
     if (text = "")
         return false
-    norm := CapysNormalize(text)
-    titleVisible := !!InStr(norm, "votestart")
+    titleVisible := !!InStr(norm, "votestart") || !!RegExMatch(text, "i)\bvote\s*st\S{1,4}")
     boardVisible := titleVisible || (RegExMatch(text, "i)\byes\b") && RegExMatch(text, "i)\bno\b"))
     if titleVisible && (InStr(norm, "yes") || InStr(norm, "startsin") || RegExMatch(text, "\d+\s*/\s*\d+")) {
         sx := cw / 800, sy := ch / 599
@@ -5172,94 +5024,6 @@ PressUnitUpgrade(view := 0) {
     return true
 }
 
-ApplyUnitUpgradeLimit(limit, slot, current) {
-    if (limit = "MAX" || limit = "" || limit = "0" || limit = "OFF")
-        return PressUnitUpgrade()
-    numericLimit := Integer(limit)
-    if current < 0 {
-        ProcessLog("Slot " slot ": could not read Upgrade [n]; skipping unverified upgrade")
-        return false
-    }
-    if current >= numericLimit
-        return "limit"
-    if !PressUnitUpgrade()
-        return false
-    Sleep(200)
-    if !UnitActionAllowed()
-        return false
-    confirmed := ReadUnitUpgradeLevel(true)
-    if confirmed <= current {
-        ProcessLog("Slot " slot ": upgrade increment not confirmed; stopping this upgrade pass")
-        return false
-    }
-    return confirmed >= numericLimit ? "limit" : true
-}
-
-UpgradeUnit(x, y, slot := 0, &panelClear := false) {
-    global rblxID, PriorityUpgrade
-    window := WinActive(rblxID)
-    if !window || !UnitActionAllowed() {
-        panelClear := false
-        return false
-    }
-    oldMouseMode := A_CoordModeMouse
-    CoordMode "Mouse", "Client"
-    result := false, selected := false, fastPanel := false
-    try {
-        if !panelClear {
-            SendEvent("q")
-            if !UnitActionAllowed() || !CloseUnitPanel()
-                return false
-        }
-        if !UnitActionAllowed(true) || WinActive(rblxID) != window {
-            panelClear := false
-            return false
-        }
-
-        selected := true, panelClear := false
-        FixClick(x, y)
-        settleUntil := A_TickCount + 500
-        loop 3 {
-            Sleep(200)
-            if !UnitActionAllowed()
-                return false
-            if FindSmartPlacementPanel() {
-                fastPanel := true
-                break
-            }
-        }
-        if !fastPanel && !FindUpdatedUnitPanel() {
-            ProcessLog("Upgrade panel not found at " x "," y "; waiting for another pass without offset clicks")
-            return false
-        }
-
-        ; Preserve the earliest MAX read without adding a second delay after a late panel.
-        remaining := settleUntil - A_TickCount
-        if remaining > 0
-            Sleep(remaining)
-        if !UnitActionAllowed()
-            return false
-        if MaxUpgrade(&current) {
-            result := "max"
-        } else {
-            limit := GetUnitUpgradeLimit(slot)
-            result := limit <= 0 ? PressUnitUpgrade() : ApplyUnitUpgradeLimit(limit, slot, current)
-        }
-        if (PriorityUpgrade.Value || (result != "max" && result != "limit"))
-            && UnitActionAllowed(true) && WinActive(rblxID) = window
-            CheckAbility()
-    } finally {
-        try {
-            ; Finish the outside click before the caller checks results and cards.
-            if selected && WinActive(rblxID) = window
-                panelClear := CloseUnitPanel(true, fastPanel)
-        } finally {
-            CoordMode "Mouse", oldMouseMode
-        }
-    }
-    return panelClear ? result : false
-}
-
 IsMacroLobbyVisible() {
     global AreaText
     view := LobbyEntryView()
@@ -5304,17 +5068,6 @@ FindVoteStart(&x, &y, &boardVisible := false) {
         sx := cw / 800, sy := ch / 599
         if active && FindText(&x, &y, cx + Round(300*sx), cy + Round(30*sy), cx + Round(505*sx), cy + Round(85*sy), 0, 0, SummerVoteStart, 1, 0, 0, 20, 10, 1, sx, sy) {
             ; Title center -> center of Yes, measured on the supplied screenshot.
-            x -= Round(47*sx)
-            y += Round(51*sy)
-            boardVisible := true
-            return true
-        }
-        return false
-    }
-    if (mode = "Infinity Mansion") {
-        sx := cw / 800, sy := ch / 599
-        if active && FindText(&x, &y, cx + Round(300*sx), cy + Round(30*sy), cx + Round(505*sx), cy + Round(85*sy), 0, 0, MansionVoteStart, 1, 0, 0, 20, 10, 1, sx, sy) {
-            ; Title -> Yes measured on the Mansion vote screen, not its room queue.
             x -= Round(47*sx)
             y += Round(51*sy)
             boardVisible := true
@@ -5534,7 +5287,7 @@ ClickVoteStart(targetWin, cx, cy, cw, ch, x, y) {
     if !CapysGetClientBox(&nx, &ny, &nw, &nh, &window) || window != targetWin
         || nx != cx || ny != cy || nw != cw || nh != ch || !WinActive("ahk_id " targetWin)
         return false
-    if (mode = "Summer Event" || mode = "Infinity Mansion") {
+    if (mode = "Summer Event") {
         if (x <= 0 || y <= 0)
             return false
     } else {
@@ -5739,21 +5492,6 @@ ValidateMode() {
     return true
 }
 
-GetNavKeys() {
-    return StrSplit(FileExist("Settings\UINavigation.txt") ? FileRead("Settings\UINavigation.txt", "UTF-8") : "\,#,}",
-    ",")
-}
-
-CheckEndAndRoute(&handled := false) {
-    handled := false
-    if CapysResultScreenVisible() {
-        handled := true
-        EndCardMatch("result-route")
-        ProcessLog("Found end screen")
-        return HandleStageResult()
-    }
-}
-
 ClickUntilGone(x, y, searchX1, searchY1, searchX2, searchY2, textToFind, offsetX := 0, offsetY := 0, textToFind2 := "") {
     view := LobbyEntryView()
     if !IsObject(view)
@@ -5870,163 +5608,6 @@ StartMacro(*) {
     }
 }
 
-; The settings toggle pill is green (#00F058) when on and dark red (#640000)
-; when off. The knob covers whichever half is not the pill colour, so sample
-; the left half where "on" always shows green.
-UpgradeUIToggleGreen(x, y) {
-    global rblxID
-
-    ; "Client" pixel mode resolves against whichever window happens to be
-    ; active, so a focus change silently reads the wrong window. Convert the
-    ; client coordinate to screen space once and read there instead.
-    oldMode := A_CoordModePixel
-    CoordMode "Pixel", "Screen"
-    green := 0
-    if WinExist(rblxID) {
-        WinGetClientPos(&cx, &cy, , , rblxID)
-        loop 11 {
-            c := PixelGetColor(cx + x - 25 + (A_Index - 1) * 5, cy + y, "RGB")
-            r := (c >> 16) & 0xFF
-            g := (c >> 8) & 0xFF
-            b := c & 0xFF
-            if (g > 180 && r < 60 && b < 140)
-                green++
-        }
-    }
-    CoordMode "Pixel", oldMode
-    return green
-}
-
-IsUpgradeUIToggleOn(x, y) {
-    return UpgradeUIToggleGreen(x, y) >= 3
-}
-
-EnsureUpgradeUIOnLeft(settingsAlreadyOpen := false) {
-    global rblxID, aaMainUIHwnd, ShowUpgradeUIOnLeftImg
-
-    if !WinExist(rblxID) {
-        ProcessLog("Roblox window missing; cannot verify Show Upgrade UI on left")
-        return false
-    }
-
-    if (IsSet(aaMainUIHwnd) && aaMainUIHwnd && WinExist("ahk_id " aaMainUIHwnd))
-        WinSetAlwaysOnTop(false, "ahk_id " aaMainUIHwnd)
-    WinActivate(rblxID)
-    Sleep(200)
-    oldMouseMode := A_CoordModeMouse
-    oldPixelMode := A_CoordModePixel
-    CoordMode "Mouse", "Client"
-    CoordMode "Pixel", "Client"
-    settingsOpened := false
-    try {
-        if (!settingsAlreadyOpen) {
-            FixClick(26, 570) ; Mở bảng settings của Roblox
-            settingsOpened := true
-            Sleep(700)
-        }
-
-        ; The panel reopens at whatever position it was last scrolled to, so
-        ; start from a known baseline instead of guessing a wheel count. Fewer
-        ; events with longer gaps keep the input queue from backing up and
-        ; delivering the wheel-ups later, after the search has started.
-
-        FixMove(400, 300)
-
-        Sleep(150)
-        loop 10 {
-            SendInput("{WheelUp}")
-            Sleep(110)
-        }
-        Sleep(1200)
-
-        ; Client-mode ImageSearch also resolves against the active window.
-        WinActivate(rblxID)
-        Sleep(200)
-        targetImg := IsSet(ShowUpgradeUIOnLeftImg) ? ShowUpgradeUIOnLeftImg : "Images\ShowUpgradeUIOnLeft_Text.png"
-        if !FileExist(targetImg) {
-            ProcessLog("Missing image: " targetImg)
-            return false
-        }
-
-        ; Walk down one notch at a time. Only accept a position that is still
-        ; there a moment later: the list keeps gliding after the last wheel, so
-        ; a single hit can point at a row that is about to slide away.
-        foundX := 0
-        foundY := 0
-        found := false
-        loop 16 {
-            if ImageSearch(&foundX, &foundY, 200, 150, 620, 460, "*60 " targetImg) {
-                probeX := foundX
-                probeY := foundY
-                Sleep(650)
-                if (ImageSearch(&foundX, &foundY, 200, 150, 620, 460, "*60 " targetImg)
-                    && foundX = probeX && foundY = probeY) {
-                    found := true
-                    break
-                }
-            }
-            FixMove(400, 300)
-            SendInput("{WheelDown}")
-            Sleep(320)
-        }
-
-        if !found {
-            ; This step only tunes the UI. Aborting the whole match because the
-            ; settings list drifted would be far worse than a wrong layout.
-            ProcessLog("Could not find 'Show Upgrade UI on left' - skipping this step")
-            return true
-        }
-
-        ; Toggle sits to the right of the label block, 27px below its top edge.
-        toggleX := foundX + 287
-        toggleY := foundY + 27
-        if IsUpgradeUIToggleOn(toggleX, toggleY) {
-            ProcessLog("Show Upgrade UI on left is already enabled")
-            return true
-        }
-        WinActivate(rblxID)
-        Sleep(150)
-        FixClick(toggleX, toggleY)
-
-        ; The pill slides over a few hundred ms, so poll instead of judging the
-        ; state once right after the click. Re-locate the row every time in case
-        ; the list drifts while we wait.
-        enabled := false
-        loop 8 {
-            Sleep(250)
-            if ImageSearch(&foundX, &foundY, 200, 150, 620, 460, "*60 " targetImg) {
-                toggleX := foundX + 287
-                toggleY := foundY + 27
-            }
-
-            if IsUpgradeUIToggleOn(toggleX, toggleY) {
-                enabled := true
-                break
-            }
-        }
-
-        if enabled {
-            ProcessLog("Enabled Show Upgrade UI on left")
-            return true
-        }
-        ProcessLog("Clicked Show Upgrade UI on left but could not verify it - skipping")
-        return true
-    } finally {
-        if (settingsOpened) {
-            FixClick(581, 157) ; Đóng bảng settings
-            Sleep(250)
-        }
-        CoordMode "Mouse", oldMouseMode
-        CoordMode "Pixel", oldPixelMode
-        WinActivate(rblxID)
-
-        ; Put the macro window back on top so its title bar is what the user
-        ; sees above the game.
-        if (IsSet(aaMainUIHwnd) && aaMainUIHwnd && WinExist("ahk_id " aaMainUIHwnd))
-            WinSetAlwaysOnTop(true, "ahk_id " aaMainUIHwnd)
-    }
-}
-
 TogglePause(*) {
     global UpgradePauseEpoch
     UpgradePauseEpoch++
@@ -6038,29 +5619,6 @@ TogglePause(*) {
         ProcessLog("Macro resumed")
         Sleep(1000)
     }
-}
-
-IsColorInRange(color, targetColor, tolerance := 50) {
-    ; Extract RGB components
-    r1 := (color >> 16) & 0xFF
-    g1 := (color >> 8) & 0xFF
-    b1 := color & 0xFF
-
-    ; Extract target RGB components
-    r2 := (targetColor >> 16) & 0xFF
-    g2 := (targetColor >> 8) & 0xFF
-    b2 := targetColor & 0xFF
-
-    ; Check if within tolerance range
-    return Abs(r1 - r2) <= tolerance
-    && Abs(g1 - g2) <= tolerance
-    && Abs(b1 - b2) <= tolerance
-}
-
-; Custom monitor for dungeon ending
-
-MonitorDungeonEnd() {
-    return MonitorEndScreen()
 }
 
 ; Function to check for special dungeon elements after replay

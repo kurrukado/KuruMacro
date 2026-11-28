@@ -5,40 +5,6 @@ try SmartPlacementColor := Integer(IniRead(A_ScriptDir "\Settings\SmartPlacement
 global SmartPreviewReference := 0
 global SmartHillRegions := 0, SmartHillBefore := 0, SmartHillRevision := 0
 
-
-
-CalibrateSmartPlacement(*) {
-    global rblxID, SmartPlacementColor
-    if CardEngineBlocksInput() {
-        ProcessLog("Smart: calibration deferred while a card event owns game input")
-        return
-    }
-    if !WinActive(rblxID)
-        return
-    oldMouse := A_CoordModeMouse, oldPixel := A_CoordModePixel
-    CoordMode "Mouse", "Screen"
-    CoordMode "Pixel", "Screen"
-    try {
-        MouseGetPos(&x, &y)
-        WinGetClientPos(&cx, &cy, &cw, &ch, rblxID)
-        if (x < cx || x >= cx + cw || y < cy || y >= cy + ch)
-            return
-        color := PixelGetColor(x, y)
-        r := (color >> 16) & 255, g := (color >> 8) & 255, b := color & 255
-        if (g <= r || g <= b) {
-            ProcessLog("Smart: point is not green; select a unit and hover a valid preview surface, then press F6")
-            return
-        }
-        SmartPlacementColor := color
-        IniWrite(Format("0x{:06X}", color), A_ScriptDir "\Settings\SmartPlacement.ini", "Preview", "Color")
-        SendEvent("q") ; leave no placement ghost active before the next F2 setup
-        ProcessLog("Smart: sampled preview color " Format("0x{:06X}", color) "; select Smart and start placement")
-    } finally {
-        CoordMode "Mouse", oldMouse
-        CoordMode "Pixel", oldPixel
-    }
-}
-
 GenerateSmartPoints(&scale := 0, slot := 0, phase := "") {
     global rblxID
     scale := 0
@@ -276,49 +242,6 @@ SmartPrepareHillRegions() {
     SmartHillBefore := current
 }
 
-SmartCollectHillRegions() {
-    global SmartHillRegions, SmartHillBefore, SmartHillRevision
-    before := SmartHillBefore, SmartHillBefore := 0
-    if !IsObject(before) || A_TickCount-before.tick > 3500
-        return
-    after := SmartHillCaptureGrid()
-    if !IsObject(after) || after.view != before.view
-        return
-    points := SmartHillBuildRegions(before,after)
-    SmartHillRevision++
-    SmartHillRegions := {points:points, before:before, tick:A_TickCount, version:SmartHillRevision}
-    ProcessLog("Smart Hill: cached " points.Length " green interior candidates; preview still required")
-}
-
-SmartHillRegionVersion(slot) {
-    global SmartHillRegions, rblxID
-    if slot<1 || slot>6 || GetUnitPlacementType(slot)!="Hill" || !IsObject(SmartHillRegions)
-        return 0
-    if SmartPreviewInterrupted(true) || A_TickCount-SmartHillRegions.tick >= 10000 {
-        SmartHillRegions := 0
-        return 0
-    }
-    try {
-        WinGetClientPos(&cx,&cy,&cw,&ch,rblxID)
-        if (WinExist(rblxID) "," cx "," cy "," cw "," ch) != SmartHillRegions.before.view {
-            SmartHillRegions := 0
-            return 0
-        }
-        return SmartHillRegions.version
-    }
-    return 0
-}
-
-SmartPlacementTooClose(points, candidate, scale, distance := 24) {
-    for point in points {
-        dx := (point.x - candidate.x) / scale.x
-        dy := (point.y - candidate.y) / scale.y
-        if dx*dx + dy*dy < distance*distance
-            return true
-    }
-    return false
-}
-
 SmartPlacementGeometry() {
     global rblxID
     try {
@@ -326,26 +249,6 @@ SmartPlacementGeometry() {
         return w > 0 && h > 0 ? x "," y "," w "," h : ""
     }
     return ""
-}
-
-SmartRememberPoint(points, point, temporary := false, limit := 256) {
-    ; Bound pass-local memory. No bitmap or OCR result is retained.
-    points.Push({x: point.x, y: point.y, until: temporary ? A_TickCount + 15000 : 0})
-    if points.Length > limit
-        points.RemoveAt(1)
-}
-
-SmartRecentPoint(points, point, scale) {
-    index := points.Length
-    while index > 0 {
-        previous := points[index]
-        if previous.until && A_TickCount >= previous.until
-            points.RemoveAt(index)
-        else if ((previous.x-point.x)/scale.x)**2 + ((previous.y-point.y)/scale.y)**2 < 8**2
-            return true
-        index--
-    }
-    return false
 }
 
 IsDefensePanelOpen() {
@@ -420,36 +323,6 @@ FindSmartPlacementPanel() {
         return false
     } finally {
         CoordMode "Pixel", oldPixelMode
-    }
-    return false
-}
-
-WaitForSmartPlacement(deadline, settleUntil := 0, geometry := "", window := 0) {
-    global rblxID, mode, CARD_OFFER_ACTIVE
-    ; Leave time for the final native image match and Windows timer rounding.
-    scanUntil := deadline - 75
-    moved := false
-    while A_TickCount < scanUntil {
-        if !WinActive(rblxID) || (geometry != "" && (SmartPlacementGeometry() != geometry || WinExist(rblxID) != window))
-            return "uncertain"
-        if mode = "Summer Event" && (CARD_OFFER_ACTIVE || CardScreenVisible(true))
-            return "card-interrupted"
-        ; Keep the mouse at the clicked point throughout the settling delay.
-        ; Then move only (no click) to remove hover labels before recognition.
-        if !moved && A_TickCount >= settleUntil {
-            try {
-                WinGetClientPos(,, &cw, &ch, rblxID)
-                if geometry != "" && (SmartPlacementGeometry() != geometry || WinExist(rblxID) != window)
-                    return "uncertain"
-                FixMove(Round(638*cw/800), Round(500*ch/599))
-            }
-            moved := true
-        }
-        if A_TickCount >= settleUntil && FindSmartPlacementPanel() && A_TickCount < deadline
-            return true
-        remaining := scanUntil - A_TickCount
-        if remaining > 0
-            Sleep(Min(60, remaining))
     }
     return false
 }
@@ -666,16 +539,6 @@ SmartReadPreviewSample(x, y, &details := 0, captureReference := false, greenOnly
         if screen
             DllCall("ReleaseDC","Ptr",0,"Ptr",screen)
     }
-}
-
-SmartPreviewPromptVisible(x,y) {
-    ; Compatibility helper for point recovery: colors only, no text/key icons.
-    ; Never called by the pixel reader itself.
-    if SmartPreviewInterrupted(true)
-        return false
-    state:=SmartReadPreviewSample(x,y,&details)
-    return !SmartPreviewInterrupted(true) && (state="blue" || state="green"
-        || (details.HasProp("cyan") && details.cyan>0) || details.ringGreen>0)
 }
 
 SmartPreviewColorMatches(color, palette) {
