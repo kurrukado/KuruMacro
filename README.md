@@ -3,8 +3,6 @@
 > An open-source auto-play macro tool for my favorite Roblox games.  
 > *Polished on April 23, 2025 — Built upon community macros.*
 
-![AutoHotkey](https://img.shields.io/badge/AutoHotkey-v2.0-green?style=flat-square&logo=autohotkey)
-
 ---
 
 ## 🎮 Supported Games
@@ -28,12 +26,8 @@
 ## Notes
 
 - Everything are very simple so try figure it out!
-- Anime Adventures reads Summer card titles with Windows OCR and votes based on card priority.
 
 ---
 
 ## 🛠️ Technical Details
-- **Core Engine:** Powered by **AutoHotkey v2 (AHK v2)**.
-- **Interface:** Includes a clean, user-friendly **Custom GUI**.
-- **Transparency:** 100% functional and **open-source**.
-- **From Dev:** it maybe buggy but i'll ship the bug fix asap along with new feature
+- **Core Engine:** Powered by **AutoHotkey v2 (AHK v2)** with community built-in.
