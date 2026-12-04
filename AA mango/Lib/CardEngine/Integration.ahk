@@ -20,7 +20,7 @@ ServiceSummerCards(force := false) {
             }
             return false
         }
-        if CapysResultScreenVisible()
+        if IsResultScreenVisible()
             return false
         ; WaitForCardChoice clears the ghost after confirming the offer is visible.
         WaitForCardChoice(mode)
@@ -45,7 +45,7 @@ UnitActionAllowed(freshCard := false, freshResult := false) {
         return false
     }
     ; Results take priority over selecting/placing/upgrading another unit.
-    return !CapysResultScreenVisible(freshResult ? 0 : 1000)
+    return !IsResultScreenVisible(freshResult ? 0 : 1000)
 }
 
 CardEngineBlocksInput() {

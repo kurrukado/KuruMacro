@@ -19,7 +19,7 @@ IsLeaderboardOpen(&closeX := 565, &closeY := 73) {
     if !CapysGetClientBox(&cx, &cy, &cw, &ch, &targetWin) || !WinActive("ahk_id " targetWin)
         return false
     sx := cw / 800, sy := ch / 599
-    txt := CapysOcrRect(545, 65, 250, 55, 3, true)
+    txt := ReadUiText(545, 65, 250, 55, 3, true)
     hasText := RegExMatch(txt, "i)\b(?:people|total|player|cash|damage|yen|kills|wins)\b") > 0
 
     oldPix := A_CoordModePixel
@@ -132,7 +132,7 @@ CheckPlacementLimit() {
     if (red < 3)
         return false
 
-    text := CapysOcrRect(110, 400, 585, 100, 3, true)
+    text := ReadUiText(110, 400, 585, 100, 3, true)
     if (text = "")
         return false
     return !!RegExMatch(text, "i)unique\s+units?\s+may\s+not\s+be\s+placed|cannot\s+place\s+more\s+than|can['’]?t\s+place\s+more\s+than|\blimit\b")
@@ -227,7 +227,7 @@ PlacingUnits() {
 
     loop {
         if (A_TickCount >= nextCheckAt) {
-            if (CapysResultScreenVisible(1000)) {
+            if (IsResultScreenVisible(1000)) {
                 return FormatHandledRoute(HandleStageResult())
             }
             if mode = "Daily Infinite Quest" && (route := DailyInfiniteWaveRoute())
@@ -297,7 +297,7 @@ PlacingUnits() {
                 }
 
                 if (A_TickCount >= nextCheckAt) {
-                    if (CapysResultScreenVisible(1000)) {
+                    if (IsResultScreenVisible(1000)) {
                         return FormatHandledRoute(HandleStageResult())
                     }
                     if mode = "Daily Infinite Quest" && (route := DailyInfiniteWaveRoute())
@@ -374,7 +374,7 @@ ProcessUpgradeUnitAt(idx, &anyUpgradedInPass, &routeOut) {
         return "next"
 
     if (A_TickCount >= nextCheckAt || !WinActive(rblxID)) {
-        if (CapysResultScreenVisible(1000)) {
+        if (IsResultScreenVisible(1000)) {
             successfulCoordinates := []
             routeOut := FormatHandledRoute(HandleStageResult())
             return "stop"
@@ -394,7 +394,7 @@ ProcessUpgradeUnitAt(idx, &anyUpgradedInPass, &routeOut) {
     }
 
     res := UpgradeSingleUnit(coord.x, coord.y, coord.slot, coord)
-    if (res = "ended" || CapysResultScreenVisible(1000)) {
+    if (res = "ended" || IsResultScreenVisible(1000)) {
         successfulCoordinates := []
         routeOut := FormatHandledRoute(HandleStageResult())
         return "stop"
@@ -435,7 +435,7 @@ UpgradeUnits() {
 
     lastPrioritySlot := 0
     while (successfulCoordinates.Length) {
-        if (CapysResultScreenVisible(1000)) {
+        if (IsResultScreenVisible(1000)) {
             ProcessLog("Stage ended during upgrade cycle; proceeding to results")
             successfulCoordinates := []
             return FormatHandledRoute(HandleStageResult())
@@ -500,10 +500,10 @@ UpgradeSingleUnit(x, y, slot, coord := 0) {
     view := {window: WinActive(rblxID), geometry: SmartPlacementGeometry(), pauseEpoch: UpgradePauseEpoch}
     if !view.window || view.geometry = "" || !UpgradeViewStable(view)
         return false
-    if CapysResultScreenVisible(1000)
+    if IsResultScreenVisible(1000)
         return "ended"
     if !UnitActionAllowed()
-        return CapysResultScreenVisible(1000) ? "ended" : false
+        return IsResultScreenVisible(1000) ? "ended" : false
 
     oldMouseMode := A_CoordModeMouse
     CoordMode "Mouse", "Client"
@@ -584,7 +584,7 @@ UpgradeSingleUnit(x, y, slot, coord := 0) {
             Sleep(300)
             pressIdx++
 
-            if CapysResultScreenVisible(1000) {
+            if IsResultScreenVisible(1000) {
                 ended := true
                 return "ended"
             }
@@ -765,7 +765,7 @@ MapMovementReady() {
         ProcessLog("Map movement stopped: card/input interruption")
         return false
     }
-    if CapysResultScreenVisible() || FindText(&x, &y, 330, 218, 474, 247, 0, 0, Disconnect) {
+    if IsResultScreenVisible() || FindText(&x, &y, 330, 218, 474, 247, 0, 0, Disconnect) {
         ProcessLog("Map movement stopped: end screen or disconnect")
         return false
     }
@@ -1169,14 +1169,14 @@ ArtifactsMode() {
 }
 
 CursedWombKeyPanelVisible() {
-    return InStr(CapysNormalize(CapysOcrRect(155,142,485,120,3)),"cursedwombkey")
+    return InStr(NormalizeUiText(ReadUiText(155,142,485,120,3)),"cursedwombkey")
 }
 
 CursedWombMode() {
     view := LobbyEntryView()
     if !IsObject(view)
         return false
-    title := CapysNormalize(CapysOcrRect(265,208,142,105,3))
+    title := NormalizeUiText(ReadUiText(265,208,142,105,3))
     if InStr(title,"cursedwomb") && LobbyEntryLabel(view,"^select$",[272,334,124,31],true,1)
         return RestartStage()
 
@@ -1190,7 +1190,7 @@ CursedWombMode() {
         Sleep(250)
         if !WorldViewValid(view)
             return false
-        title := CapysNormalize(CapysOcrRect(265,208,142,105,3))
+        title := NormalizeUiText(ReadUiText(265,208,142,105,3))
         if InStr(title,"cursedwomb") && LobbyEntryLabel(view,"^select$",[272,334,124,31],true,1)
             return RestartStage()
     }
@@ -1236,7 +1236,7 @@ FindVillageShopLeaveButton(view := 0) {
                 }
             }
             if rowMatch {
-                words := CapysNormalize(CapysOcrRect(235,Max(0,y-110),330,92,2,true))
+                words := NormalizeUiText(ReadUiText(235,Max(0,y-110),330,92,2,true))
                 if InStr(words,"shop") && RegExMatch(words,"leave|offers|village") && WorldViewValid(view)
                     return {x:321,y:y,label:"Leave"}
             }
@@ -1258,7 +1258,7 @@ FindVillageShopCloseButton(view := 0) {
     finally CoordMode "Pixel",oldPixelMode
     if ((rgb>>16)&255)<=170 || ((rgb>>8)&255)>=100 || (rgb&255)>=100
         return false
-    header := CapysNormalize(CapysOcrRect(195,175,340,55,2,true))
+    header := NormalizeUiText(ReadUiText(195,175,340,55,2,true))
     if (InStr(header,"villageshop") || (InStr(header,"village") && InStr(header,"shop")) || InStr(header,"ore"))
         && WorldViewValid(view)
         return {x:582,y:211,label:"Close"}
@@ -1378,7 +1378,7 @@ DetectSummerMap(timeoutMs := 65000) {
             return ""
         }
         scene := SummerReadUI()
-        if CapysResultScreenVisible() || RegExMatch(scene,"i)\bdefeat\b|\bvictory\b|xp\s+progress|waiting\s+for\s+players|disconnected|choose\s+a\s+card|return\s+to\s+lobby") {
+        if IsResultScreenVisible() || RegExMatch(scene,"i)\bdefeat\b|\bvictory\b|xp\s+progress|waiting\s+for\s+players|disconnected|choose\s+a\s+card|return\s+to\s+lobby") {
             SummerMapInterrupted:=true
             return ""
         }
@@ -1952,6 +1952,8 @@ MonitorEndScreen() {
     deadline := A_TickCount + 60000
     lastResult := ResultCounted ? lastResult : "unknown"
     waitingLogged := false
+    resultTries := 0
+    resultMissLogged := false
     reward := {beats:0,summaryNextConfirmed:false}
 
     while A_TickCount < deadline {
@@ -1979,13 +1981,24 @@ MonitorEndScreen() {
             continue
         rewardScreen := ReadResultRewardScreen(view)
         if !ResultCounted && rewardScreen.result != "" {
+            ProcessLog("End screen: result " rewardScreen.result " via " rewardScreen.source)
             RecordMatchResult(rewardScreen.result)
             rewardScreen := ReadResultRewardScreen(view)
+        }
+        if !ResultCounted && rewardScreen.result = "" && rewardScreen.kind = "summary" && resultTries < 3 {
+            ; Do not advance past the result page until an outcome is readable.
+            resultTries++
+            Sleep(200)
+            continue
+        }
+        if !ResultCounted && rewardScreen.result = "" && rewardScreen.kind = "summary" && !resultMissLogged {
+            resultMissLogged := true
+            ProcessLog("End screen: result unreadable (ocr=" SubStr(rewardScreen.ocr, 1, 80) ")")
         }
         if AdvanceResultReward(view,reward,rewardScreen)
             continue
 
-        choice := CapysReadChoice(false)
+        choice := ReadEndChoice(false)
         if IsObject(choice) {
             if choice["ownerWait"] {
                 if !waitingLogged
@@ -2040,16 +2053,47 @@ HandleDungeonDeathScreen(view := 0) {
 }
 
 ReadResultRewardScreen(view := 0) {
-    global NextText
     if !IsObject(view)
         view := LobbyEntryView()
     if !WorldViewValid(view)
-        return {kind:"",result:""}
-    if CapysReadReward()
-        return {kind:"reward",result:""}
-    result := CapysReadResult(&nextVisible)
-    hasNext := nextVisible || LobbyEntryPattern(view,NextText,[260,400,390,450],&x,&y)
-    return {kind:hasNext ? "summary" : "",result:result}
+        return {kind:"",result:"",ocr:"",source:""}
+    nextVisible := false, ocr := "", source := ""
+    if ContinuePromptVisible() {
+        ; The reward prompt sits on top of the result page. Capys reads the
+        ; outcome before consuming the prompt, so never drop a visible result.
+        result := ReadMatchResult(&nextVisible, &ocr, &source)
+        return {kind:"reward",result:result,ocr:ocr,source:source}
+    }
+    result := ReadMatchResult(&nextVisible, &ocr, &source)
+    ; Never probe NextText with FindText here: a single scan of the result
+    ; page can block the loop for minutes (froze 34 min on 2026-12-02 10:33).
+    hasNext := nextVisible || result != "" || NextButtonVisible()
+    return {kind:hasNext ? "summary" : "",result:result,ocr:ocr,source:source}
+}
+
+NextButtonVisible() {
+    ; Cheap green-pill probe for the "Next" button of the result page.
+    if !CapysGetClientBox(&cx, &cy, &cw, &ch)
+        return false
+    sx := cw / 800, sy := ch / 599
+    hdc := DllCall("user32\GetDC", "Ptr", 0, "Ptr")
+    if !hdc
+        return false
+    hits := 0
+    try {
+        for py in [382, 394, 406, 418, 430] {
+            syY := cy + Round(py * sy)
+            for px in [280, 300, 320, 340, 360, 380] {
+                c := DllCall("gdi32\GetPixel", "Ptr", hdc, "Int", cx + Round(px * sx), "Int", syY, "UInt")
+                if (c = 0xFFFFFFFF)
+                    continue
+                r := c & 255, g := (c >> 8) & 255, b := (c >> 16) & 255
+                if (g >= 140 && r <= 130 && b <= 120 && g - r >= 40 && g - b >= 40)
+                    hits++
+            }
+        }
+    } finally DllCall("user32\ReleaseDC", "Ptr", 0, "Ptr", hdc)
+    return hits >= 6
 }
 
 AdvanceResultReward(view := 0, progress := 0, screen := 0) {
@@ -2084,10 +2128,10 @@ RouteResultChoice(view := 0, choice := 0) {
     global mode
     if !IsObject(view)
         view := LobbyEntryView()
-    if !WorldViewValid(view) || CapysReadReward()
+    if !WorldViewValid(view) || ContinuePromptVisible()
         return false
     if !IsObject(choice)
-        choice := CapysReadChoice(false)
+        choice := ReadEndChoice(false)
     if !IsObject(choice) || choice["ownerWait"]
         return false
 
@@ -2215,11 +2259,11 @@ TryConfirmedResultAction(view, choice, route) {
             if !WorldViewValid(view)
                 return false
             norm := ""
-            try norm := CapysNormalize(ReadHighContrastText(view.x+Round((x-74)*view.sx),view.y+Round(96*view.sy)
+            try norm := NormalizeUiText(ReadHighContrastText(view.x+Round((x-74)*view.sx),view.y+Round(96*view.sy)
                 ,Max(8,Round(148*view.sx)),Max(8,Round(54*view.sy)),3,0,false,true))
-            if (route = "lobby" && (RegExMatch(norm,"returnt[o0]l[o0]bb") || (InStr(norm,"return") && CapysButtonPillKind(x) = "green")))
+            if (route = "lobby" && (RegExMatch(norm,"returnt[o0]l[o0]bb") || (InStr(norm,"return") && ReadChoicePillKind(x) = "green")))
                 || (route = "replay" && RegExMatch(norm,"replay|retry"))
-                || (route = "nextRoom" && (RegExMatch(norm,"nextr[o0]{2}m") || (choice["hasNextRoom"] && x = buttonX && CapysButtonPillKind(x) = "gold")))
+                || (route = "nextRoom" && (RegExMatch(norm,"nextr[o0]{2}m") || (choice["hasNextRoom"] && x = buttonX && ReadChoicePillKind(x) = "gold")))
                 return WorldClick(view,x,121)
         }
     }
@@ -2244,7 +2288,7 @@ WaitForResultTransition(route, oldWave := -1, dungeonReplay := false) {
         lastView := view
         if !WorldViewValid(view)
             continue
-        if CapysResultScreenVisible() {
+        if IsResultScreenVisible() {
             cleanReads := 0
             coverMap := ""
             if A_TickCount >= menuDeadline
@@ -2277,7 +2321,7 @@ WaitForResultTransition(route, oldWave := -1, dungeonReplay := false) {
                 return true
             waveNow := CapysReadWave()
             if (oldWave > 1 ? (waveNow = 1) : (cleanReads >= 3 && (waveNow = 1 || RegularMatchHudVisible() || SummerMatchStarted())))
-                && (RegularMatchHudVisible() || SummerMatchStarted()) && !CapysResultScreenVisible() && WorldViewValid(view)
+                && (RegularMatchHudVisible() || SummerMatchStarted()) && !IsResultScreenVisible() && WorldViewValid(view)
                 return true
         }
     }
@@ -2287,10 +2331,10 @@ WaitForResultTransition(route, oldWave := -1, dungeonReplay := false) {
 ReadDungeonDeath(view) {
     if !WorldViewValid(view)
         return false
-    title := CapysNormalize(CapysOcrRect(255,205,300,65,3))
+    title := NormalizeUiText(ReadUiText(255,205,300,65,3))
     if !InStr(title,"youdied")
         return false
-    label := CapysNormalize(CapysOcrRect(310,360,185,48,3))
+    label := NormalizeUiText(ReadUiText(310,360,185,48,3))
     if !WorldViewValid(view) || !InStr(label,"continue")
         return false
     oldMode := A_CoordModePixel
@@ -2314,11 +2358,7 @@ DungeonRouteVisible() {
     return LobbyEntryPattern(view,Shop "|" Shrine "|" ChestRoom,[140,200,375,250],&x,&y)
         || LobbyEntryPattern(view,FinishDungeon,[240,180,565,480],&x,&y)
         || (LobbyEntryPattern(view,Enter,[120,425,680,500],&x,&y)
-            && InStr(CapysNormalize(CapysOcrRect(180,185,440,185,2)),"dungeon"))
-}
-
-ProcessMatchResult() {
-    return MonitorEndScreen()
+            && InStr(NormalizeUiText(ReadUiText(180,185,440,185,2)),"dungeon"))
 }
 
 MonitorStage() {
@@ -2329,7 +2369,7 @@ MonitorStage() {
     loop {
         Sleep(1000)
 
-        if CapysResultScreenVisible()
+        if IsResultScreenVisible()
             return HandleStageResult()
         Reconnect(&reconnected)
         if reconnected
@@ -2356,7 +2396,7 @@ MonitorStage() {
 }
 
 HandleStageResult() {
-    return ProcessMatchResult()
+    return MonitorEndScreen()
 }
 
 StoryMovement() {
@@ -2430,7 +2470,7 @@ FinishDailyLoseVote(view := 0) {
             view := LobbyEntryView()
         }
         if WorldViewValid(view) {
-            if CapysResultScreenVisible()
+            if IsResultScreenVisible()
                 return FormatHandledRoute(HandleStageResult())
             if allowVote && !voted
                 voted := ConfirmDailyLoseVote(view)
@@ -2444,7 +2484,7 @@ FinishDailyLoseVote(view := 0) {
 ConfirmDailyLoseVote(view := 0) {
     if !IsObject(view)
         view := LobbyEntryView()
-    if !IsDailyLoseVoteOpen(view) || CapysResultScreenVisible()
+    if !IsDailyLoseVoteOpen(view) || IsResultScreenVisible()
         return false
     if !LobbyEntryLabel(view,"^vote$",[329,304,70,35],true,1)
         return false
@@ -2455,7 +2495,7 @@ ConfirmDailyLoseVote(view := 0) {
 IsDailyLoseVoteOpen(view := 0) {
     if !IsObject(view)
         view := LobbyEntryView()
-    return WorldViewValid(view) && RegExMatch(CapysOcrRect(330,259,145,49,3),"i)\bvote\s+to\s+lose\b")
+    return WorldViewValid(view) && RegExMatch(ReadUiText(330,259,145,49,3),"i)\bvote\s+to\s+lose\b")
         && WorldViewValid(view)
 }
 
@@ -2488,7 +2528,7 @@ DismissDailyLoseVote(view := 0) {
 RecoverDailyLoseVote() {
     view := LobbyEntryView()
     if WorldViewValid(view) {
-        if CapysResultScreenVisible()
+        if IsResultScreenVisible()
             return FormatHandledRoute(HandleStageResult())
         if IsMacroLobbyVisible()
             return "lobby"
@@ -2500,7 +2540,7 @@ RecoverDailyLoseVote() {
 }
 
 ReadInfiniteMatchMap() {
-    title := CapysOcrRect(160,12,493,45,3)
+    title := ReadUiText(160,12,493,45,3)
     if RegExMatch(title,"i)(.+?)\s+infinite\s+mode",&m)
         return ResolveInfiniteQuestMap(Trim(m[1]))
     return ""
@@ -2547,10 +2587,10 @@ ClickVoteToLoseRow(view := 0) {
     if !IsMatchSettingsOpen(view) || !ScrollMacroPanel(view,405,334,"up",12)
         return false
     loop 15 {
-        if !IsMatchSettingsOpen(view) || CapysResultScreenVisible()
+        if !IsMatchSettingsOpen(view) || IsResultScreenVisible()
             return false
         rowY := FindVoteToLoseRow(view)
-        if rowY && !CapysResultScreenVisible()
+        if rowY && !IsResultScreenVisible()
             return WorldClick(view,522,rowY)
         if !ScrollMacroPanel(view,405,334,"down",1)
             return false
@@ -2569,7 +2609,7 @@ FindVoteToLoseRow(view := 0) {
     if !IsObject(lines)
         return false
     for line in lines.Lines {
-        if CapysNormalize(line.Text) != "votetolose"
+        if NormalizeUiText(line.Text) != "votetolose"
             continue
         y := region[2]+(line.y+line.h/2)/view.sy+6
         if y >= 202 && y <= 431 && WorldViewValid(view)
@@ -2852,8 +2892,8 @@ ReadVisibleInfiniteTasks(view := 0) {
         y := prompt.y
         if y < 196 || y+75 > 484
             continue
-        progress := CapysOcrRect(425,y-9,152,34,3)
-        button := CapysOcrRect(439,y+41,135,31,3)
+        progress := ReadUiText(425,y-9,152,34,3)
+        button := ReadUiText(439,y+41,135,31,3)
         if !WorldViewValid(view)
             continue
         status := ReadInfiniteQuestStatus(progress,button)
@@ -2927,7 +2967,7 @@ ParseInfiniteQuestPrompt(text) {
 ReadInfiniteQuestStatus(progress, button) {
     if !RegExMatch(progress,"i)\b([01])\s*/\s*1\b",&m)
         return ""
-    button := CapysNormalize(button)
+    button := NormalizeUiText(button)
     if m[1] = "0"
         return button = "incomplete" ? "pending" : ""
     if RegExMatch(button,"^claim(?:reward)?$")
@@ -3057,7 +3097,7 @@ InfCastleBoardPresent(view) {
         return false
     if InfinityMansionPanelOpen()
         return true
-    text := CapysOcrRect(220, 165, 360, 295, 2, true)
+    text := ReadUiText(220, 165, 360, 295, 2, true)
     return WorldViewValid(view) && (RegExMatch(text, "i)select\s+difficulty")
         || (RegExMatch(text, "i)\broom\b") && RegExMatch(text, "i)\bstart\b")))
 }
@@ -3099,7 +3139,7 @@ InfCastleAreasOpen(view) {
         return false
     if WorldImageFind("World_AreasTitle.png", view, [180, 110, 560, 195], 292, 33)
         return true
-    text := CapysOcrRect(150, 70, 500, 140, 2, true)
+    text := ReadUiText(150, 70, 500, 140, 2, true)
     return WorldViewValid(view) && !!RegExMatch(text, "i)areas\s*\(click\s+to\s+teleport|infinity\s+castle")
 }
 
@@ -3272,7 +3312,7 @@ FindMatch(selectAlreadyClicked := false) {
 }
 
 ReadyMatchmakingQueue() {
-    text := CapysOcrRect(195,130,410,330,2)
+    text := ReadUiText(195,130,410,330,2)
     return !!RegExMatch(text,"i)\b(?:finding\s+(?:a\s+)?match|matchmaking\s+in\s+progress|waiting\s+for\s+players|teleporting)\b")
 }
 
@@ -3376,14 +3416,14 @@ DetectMap(timeoutMs := 120000) {
                 return "no map found"
             }
             scene:=SummerReadUI()
-            if CapysResultScreenVisible() || RegExMatch(scene,"i)\bdefeat\b|\bvictory\b|disconnected|choose\s+a\s+card|return\s+to\s+lobby") {
+            if IsResultScreenVisible() || RegExMatch(scene,"i)\bdefeat\b|\bvictory\b|disconnected|choose\s+a\s+card|return\s+to\s+lobby") {
                 SummerMapInterrupted:=true
                 ProcessLog("Summer loading cover interrupted: result/card/disconnect")
                 return "no map found"
             }
         }
 
-        if CapysResultScreenVisible()
+        if IsResultScreenVisible()
             return "no map found"
 
         ; Periodic lobby detection (respect initial matchmaking queue grace of 15s)
@@ -3447,7 +3487,7 @@ ReadMatchLoadingCover() {
             return mapName
         }
     }
-    cover := CapysNormalize(CapysOcrRect(12,60,776,65,2,false))
+    cover := NormalizeUiText(ReadUiText(12,60,776,65,2,false))
     if !WorldViewValid(view)
         return ""
     switch cover {
@@ -4024,7 +4064,7 @@ RestartStage(knownMap := "") {
     if mode = "Infinity Mansion"
         MansionMapName := currentMap="no map found" || currentMap="không tìm thấy map" ? "" : currentMap
     if mode="Summer Event" && SummerMapInterrupted
-        return CapysResultScreenVisible() ? HandleStageResult() : false
+        return IsResultScreenVisible() ? HandleStageResult() : false
 
     status := CheckLoaded()
     if (status = "lobby" || status = "reconnected")
@@ -4311,11 +4351,11 @@ MaxUpgrade(&current := -1) {
         if compact {
             maxed := FindUnitMaxImage(view, "MaxTag.png", [142, 231, 260, 259], 37, 16)
                 || FindUnitMaxImage(view, "MaxButton.png", [152, 363, 270, 398], 37, 21)
-                || StrLower(RegExReplace(CapysOcrRect(145, 270, 125, 65, 3), "[^A-Za-z]", "")) = "maxupgrade"
-                || RegExMatch(CapysOcrRect(160, 368, 100, 24, 4), "i)^\s*max\s*$")
+                || StrLower(RegExReplace(ReadUiText(145, 270, 125, 65, 3), "[^A-Za-z]", "")) = "maxupgrade"
+                || RegExMatch(ReadUiText(160, 368, 100, 24, 4), "i)^\s*max\s*$")
         } else {
             maxed := FindUnitMaxImage(view, "MaxButtonLegacy.png", [185, 340, 315, 395], 60, 35)
-                || RegExMatch(CapysOcrRect(210, 350, 80, 35, 3), "i)^\s*max\s*$")
+                || RegExMatch(ReadUiText(210, 350, 80, 35, 3), "i)^\s*max\s*$")
         }
     }
 
@@ -4374,7 +4414,7 @@ UnitPlaced(&abilityDone := false, view := 0, slot := 0) {
     }
 
     if !UnitActionAllowed()
-        return CapysResultScreenVisible(1000) ? "ended" : "uncertain"
+        return IsResultScreenVisible(1000) ? "ended" : "uncertain"
     if IsObject(view) && !UpgradeViewStable(view)
         return "uncertain"
     if CheckPlacementLimit() {
@@ -4383,7 +4423,7 @@ UnitPlaced(&abilityDone := false, view := 0, slot := 0) {
             SendEvent("q")
         return "limit"
     }
-    if CapysResultScreenVisible(1000)
+    if IsResultScreenVisible(1000)
         return "ended"
     if (IsSet(mode) && mode = "Summer Event" && ServiceSummerCards()) || !UnitActionAllowed()
         return "uncertain"
@@ -4629,7 +4669,7 @@ CheckAbility() {
 }
 
 ; ==============================================================================
-; Capys OCR Detection Suite (Vote Start, Wave, Result, Reward, End Choice)
+; OCR & End-Screen Detection Suite (Vote Start, Wave, Result, Reward, End Choice)
 ; ==============================================================================
 RefreshClientTarget(preferHwnd := 0) {
     global rblxID
@@ -4663,7 +4703,7 @@ CapysGetClientBox(&cx := 0, &cy := 0, &cw := 0, &ch := 0, &targetWin := 0) {
     return false
 }
 
-CapysOcrRect(rx, ry, rw, rh, scale := 2, tryContrast := true, whiteOnly := false, goldOnly := false) {
+ReadUiText(rx, ry, rw, rh, scale := 2, tryContrast := true, whiteOnly := false, goldOnly := false) {
     if !CapysGetClientBox(&cx, &cy, &cw, &ch)
         return ""
     sx := cw / 800, sy := ch / 599
@@ -4680,7 +4720,7 @@ CapysOcrRect(rx, ry, rw, rh, scale := 2, tryContrast := true, whiteOnly := false
     return text
 }
 
-CapysNormalize(text) {
+NormalizeUiText(text) {
     return StrReplace(StrLower(RegExReplace(text, "[^a-zA-Z0-9]", "")), "repeat", "replay")
 }
 
@@ -4691,22 +4731,22 @@ CapysReadVote(&x, &y, &boardVisible := false) {
         return false
     if !CapysGetClientBox(&cx, &cy, &cw, &ch)
         return false
-    text := CapysOcrRect(290, 25, 230, 125, 2, false)
-    norm := CapysNormalize(text)
+    text := ReadUiText(290, 25, 230, 125, 2, false)
+    norm := NormalizeUiText(text)
     if !InStr(norm, "votestart") {
-        text3 := CapysOcrRect(290, 25, 230, 125, 3, false)
-        norm3 := CapysNormalize(text3)
+        text3 := ReadUiText(290, 25, 230, 125, 3, false)
+        norm3 := NormalizeUiText(text3)
         if (text3 != "") {
             text := Trim(text "`n" text3)
-            norm := CapysNormalize(text)
+            norm := NormalizeUiText(text)
         }
         if !InStr(norm, "votestart") {
-            textG := CapysOcrRect(290, 25, 230, 125, 3, true, false, true)
-            textW := CapysOcrRect(290, 25, 230, 125, 3, true, true, false)
+            textG := ReadUiText(290, 25, 230, 125, 3, true, false, true)
+            textW := ReadUiText(290, 25, 230, 125, 3, true, true, false)
             combined := Trim(text "`n" textG "`n" textW)
             if (combined != "") {
                 text := combined
-                norm := CapysNormalize(text)
+                norm := NormalizeUiText(text)
             }
         }
     }
@@ -4725,39 +4765,43 @@ CapysReadVote(&x, &y, &boardVisible := false) {
 
 CapysReadWave() {
     for crop in [[150,55,110,25],[140,60,220,65]] {
-        text := CapysOcrRect(crop[1],crop[2],crop[3],crop[4],3,true)
+        text := ReadUiText(crop[1],crop[2],crop[3],crop[4],3,true)
         if RegExMatch(text,"i)\bWave\s*:?\s*([1-9]\d{0,3})\b",&m)
             return Integer(m[1])
     }
     return -1
 }
 
-CapysReadResult(&nextVisible := false) {
-    text := CapysOcrRect(125, 150, 390, 275, 2, true)
-    nextVisible := !!RegExMatch(text, "im)^\h*next\h*$")
-    if !nextVisible && (RegExMatch(CapysNormalize(text),"victory|defeat|gameover|\bnext")
-        || InStr(CapysNormalize(CapysOcrRect(520,105,250,90,2)),"xpprogress"))
-        nextVisible := CapysNormalize(CapysOcrRect(267,370,114,62,3)) = "next"
+ReadMatchResult(&nextVisible := false, &ocrOut := "", &source := "") {
+    ocrOut := "", source := ""
+    text := ReadUiText(125, 150, 390, 275, 2, true)
+    ocrOut := text
     if (text = "")
         return ""
-    norm := CapysNormalize(text)
-    if InStr(norm, "victory") && (InStr(norm, "next") || InStr(norm, "xpprogress") || InStr(norm, "rewards") || InStr(norm, "stageclear"))
-        return "victory"
-    if InStr(norm, "defeat") || InStr(norm, "gameover")
+    norm := NormalizeUiText(text)
+    ; The result page always shows the green Next button inside this crop.
+    nextVisible := InStr(norm, "next") > 0
+    if InStr(norm, "defeat") || InStr(norm, "gameover") || InStr(norm, "youdied") {
+        source := "ocr"
         return "defeat"
+    }
+    if InStr(norm, "victory") || InStr(norm, "stageclear") {
+        source := "ocr"
+        return "victory"
+    }
     return ""
 }
 
-CapysReadReward() {
+ContinuePromptVisible() {
     for crop in [[200, 420, 400, 100, 2, false], [200, 445, 400, 45, 3, true]] {
-        norm := CapysNormalize(CapysOcrRect(crop[1], crop[2], crop[3], crop[4], crop[5], crop[6]))
+        norm := NormalizeUiText(ReadUiText(crop[1], crop[2], crop[3], crop[4], crop[5], crop[6]))
         if RegExMatch(norm, "(?:c[l1i][i1l]ck|tap)any(?:w|vv)here(?:t[o0])?c[o0]nt[i1l]nue")
             return true
     }
     return false
 }
 
-CapysButtonPillKind(bx) {
+ReadChoicePillKind(bx) {
     if !CapysGetClientBox(&cx, &cy, &cw, &ch)
         return ""
     sx := cw / 800, sy := ch / 599
@@ -4789,7 +4833,7 @@ CapysButtonPillKind(bx) {
     return ""
 }
 
-CapysChoiceNormHas(norms, pattern) {
+ChoiceTextHas(norms, pattern) {
     for norm in norms {
         if (norm != "" && RegExMatch(norm, pattern))
             return true
@@ -4797,33 +4841,33 @@ CapysChoiceNormHas(norms, pattern) {
     return false
 }
 
-CapysReadChoice(confirmButtons := true) {
+ReadEndChoice(confirmButtons := true) {
     norms := []
-    raw2 := CapysNormalize(CapysOcrRect(130, 80, 545, 110, 2, false))
+    raw2 := NormalizeUiText(ReadUiText(130, 80, 545, 110, 2, false))
     if (raw2 != "")
         norms.Push(raw2)
 
     choicePat := "returnt[o0]l[o0]bb|picknextportal|opendungeon|nextf[l1i]oor|nextroom|nextlevel|replay|retry"
-    if !CapysChoiceNormHas(norms, choicePat) {
-        raw3 := CapysNormalize(CapysOcrRect(130, 90, 545, 95, 3, false))
+    if !ChoiceTextHas(norms, choicePat) {
+        raw3 := NormalizeUiText(ReadUiText(130, 90, 545, 95, 3, false))
         if (raw3 != "")
             norms.Push(raw3)
-        if !CapysChoiceNormHas(norms, "returnt[o0]l[o0]bb") {
-            white3 := CapysNormalize(CapysOcrRect(130, 90, 545, 95, 3, true, true))
+        if !ChoiceTextHas(norms, "returnt[o0]l[o0]bb") {
+            white3 := NormalizeUiText(ReadUiText(130, 90, 545, 95, 3, true, true))
             if (white3 != "")
                 norms.Push(white3)
         }
     }
 
-    hasLobby := CapysChoiceNormHas(norms, "returnt[o0]l[o0]bb")
-    hasWaiting := CapysChoiceNormHas(norms, "waitingfor(?:players|owner)")
-    hasAction := CapysChoiceNormHas(norms, "picknextportal|opendungeon|nextf[l1i]oor|nextroom|nextlevel|replay|retry")
+    hasLobby := ChoiceTextHas(norms, "returnt[o0]l[o0]bb")
+    hasWaiting := ChoiceTextHas(norms, "waitingfor(?:players|owner)")
+    hasAction := ChoiceTextHas(norms, "picknextportal|opendungeon|nextf[l1i]oor|nextroom|nextlevel|replay|retry")
 
     pillKinds := Map()
     hasAnyPill := false
     if (confirmButtons || !hasLobby || !hasAction) {
         for bx in [224, 312, 400, 488, 576] {
-            pk := CapysButtonPillKind(bx)
+            pk := ReadChoicePillKind(bx)
             pillKinds[bx] := pk
             if (pk != "")
                 hasAnyPill := true
@@ -4839,9 +4883,9 @@ CapysReadChoice(confirmButtons := true) {
             pk := pillKinds.Get(bx, "")
             if (!confirmButtons && !hasLobby && !hasWaiting && !hasAction && pk = "")
                 continue
-            btnText := CapysNormalize(CapysOcrRect(bx - 77, 96, 154, 52, 3, false))
+            btnText := NormalizeUiText(ReadUiText(bx - 77, 96, 154, 52, 3, false))
             if (btnText = "" || (pk = "green" && !RegExMatch(btnText, "returnt[o0]l[o0]bb"))) {
-                btnWhite := CapysNormalize(CapysOcrRect(bx - 77, 96, 154, 52, 3, true, true))
+                btnWhite := NormalizeUiText(ReadUiText(bx - 77, 96, 154, 52, 3, true, true))
                 if (btnWhite != "")
                     btnText := btnText != "" ? btnText " " btnWhite : btnWhite
             }
@@ -4857,15 +4901,15 @@ CapysReadChoice(confirmButtons := true) {
         }
     }
 
-    hasLobby := CapysChoiceNormHas(norms, "returnt[o0]l[o0]bb") || btnLobbyX > 0
-    hasNextPortal := CapysChoiceNormHas(norms, "picknextportal")
-    hasOpenDungeon := CapysChoiceNormHas(norms, "opendungeon")
-    hasNextFloor := CapysChoiceNormHas(norms, "nextf[l1i]oor")
-    hasNextRoom := CapysChoiceNormHas(norms, "nextroom")
-    hasNextLevel := CapysChoiceNormHas(norms, "nextlevel")
-    hasReplay := CapysChoiceNormHas(norms, "replay")
-    hasRetry := CapysChoiceNormHas(norms, "retry")
-    hasWaitPlayers := CapysChoiceNormHas(norms, "waitingforplayers")
+    hasLobby := ChoiceTextHas(norms, "returnt[o0]l[o0]bb") || btnLobbyX > 0
+    hasNextPortal := ChoiceTextHas(norms, "picknextportal")
+    hasOpenDungeon := ChoiceTextHas(norms, "opendungeon")
+    hasNextFloor := ChoiceTextHas(norms, "nextf[l1i]oor")
+    hasNextRoom := ChoiceTextHas(norms, "nextroom")
+    hasNextLevel := ChoiceTextHas(norms, "nextlevel")
+    hasReplay := ChoiceTextHas(norms, "replay")
+    hasRetry := ChoiceTextHas(norms, "retry")
+    hasWaitPlayers := ChoiceTextHas(norms, "waitingforplayers")
     choiceSignal := hasLobby || (hasWaitPlayers && (hasReplay || hasRetry || hasNextLevel || hasNextFloor || hasNextRoom || hasNextPortal || hasOpenDungeon)) || (hasAnyPill && (hasReplay || hasRetry || hasNextLevel || hasNextFloor || hasNextRoom || hasNextPortal || hasOpenDungeon))
 
     if !choiceSignal
@@ -4902,11 +4946,11 @@ CapysReadChoice(confirmButtons := true) {
         res["replayX"] := btnReplayX
     if btnNextX > 0
         res["nextLevelX"] := btnNextX
-    res["ownerWait"] := CapysChoiceNormHas(norms, "waitingforowner") ? 1 : 0
+    res["ownerWait"] := ChoiceTextHas(norms, "waitingforowner") ? 1 : 0
     return res
 }
 
-CapysResultScreenVisible(cacheMs := 0) {
+IsResultScreenVisible(cacheMs := 0) {
     global mode
     static lastAt := 0, lastWin := 0
     hwnd := RefreshClientTarget()
@@ -4916,12 +4960,10 @@ CapysResultScreenVisible(cacheMs := 0) {
     res := false
     if mode = "Dungeon" && IsObject(view := LobbyEntryView()) && ReadDungeonDeath(view)
         res := true
-    else if CapysReadResult(&nextVisible) != ""
-        res := true
-    else if nextVisible && InStr(CapysNormalize(CapysOcrRect(520, 105, 250, 90, 2, true)), "xpprogress")
+    else if ReadMatchResult() != ""
         res := true
     else
-        res := CapysReadReward() || IsObject(CapysReadChoice(false))
+        res := ContinuePromptVisible() || IsObject(ReadEndChoice(false))
 
     if !res {
         lastAt := A_TickCount
@@ -4990,12 +5032,12 @@ ReadUnitUpgradeLevel(panelKnown := false, compact := true) {
         compact := UnitPanelUsesNewUI
     }
     if !compact {
-        header := CapysOcrRect(165, 190, 145, 40, 3)
+        header := ReadUiText(165, 190, 145, 40, 3)
         return RegExMatch(header, "i)\bMAX\b") ? 999 : ParseUnitUpgradeLevel(header)
     }
 
     ; Read the full header so MAX stays visible alongside UPG.
-    header := CapysOcrRect(142, 232, 118, 23, 4, false)
+    header := ReadUiText(142, 232, 118, 23, 4, false)
     if RegExMatch(header, "i)\b(?:UPG|UPGRADE)\b[\s\S]*\bMAX\b")
         return 999
     level := ParseUnitUpgradeLevel(header)
@@ -5004,7 +5046,7 @@ ReadUnitUpgradeLevel(panelKnown := false, compact := true) {
     if !CapysGetClientBox(&cx, &cy, &cw, &ch)
         return -1
     sx := cw / 800, sy := ch / 599
-    level := ParseUnitUpgradeLevel(CapysOcrRect(145, 233, 62, 20, 2, false))
+    level := ParseUnitUpgradeLevel(ReadUiText(145, 233, 62, 20, 2, false))
     if level >= 0
         return level
     try return ParseUnitUpgradeLevel(ReadHighContrastText(cx + Round(145*sx), cy + Round(235*sy)
@@ -5032,7 +5074,7 @@ IsMacroLobbyVisible() {
     if WorldImageFind("World_Areas.png",view,[738,448,798,510],44,16,&x,&y,90)
         || LobbyEntryPattern(view, AreaText, [738, 453, 799, 538], &x, &y)
         return true
-    text := CapysOcrRect(738, 451, 62, 88, 3)
+    text := ReadUiText(738, 451, 62, 88, 3)
     return WorldViewValid(view) && RegExMatch(text,"im)^\h*areas\h*$")
 }
 
@@ -5113,7 +5155,7 @@ RegularMatchHudVisible() {
     if mode="Summer Event" || !CapysGetClientBox(&cx, &cy, &cw, &ch, &targetWin)
         return false
     try {
-        if CapysReadWave() >= 1 && !CapysResultScreenVisible(1000)
+        if CapysReadWave() >= 1 && !IsResultScreenVisible(1000)
             return true
         if !WinActive("ahk_id " targetWin)
             return false
@@ -5131,7 +5173,7 @@ RegularMatchHudVisible() {
         if !RegExMatch(cash,"i)^\s*\d[\d,.\s]*[kmb]?\s*[¥y%]?\s*$")
             return false
         WinGetClientPos(&nx,&ny,&nw,&nh,targetWin)
-        return nx=cx && ny=cy && nw=cw && nh=ch && !CapysResultScreenVisible(1000)
+        return nx=cx && ny=cy && nw=cw && nh=ch && !IsResultScreenVisible(1000)
     }
     return false
 }
@@ -5150,7 +5192,7 @@ CheckLoaded() {
         CapysGetClientBox(&cx, &cy, &cw, &ch, &targetWin)
 
         ; 1. Phát hiện Vote Start chuẩn Capys OCR (hoạt động cả khi cửa sổ macro đang focus)
-        if CapysResultScreenVisible()
+        if IsResultScreenVisible()
             return "result"
 
         if FindVoteStart(&X, &Y) {
@@ -5212,7 +5254,7 @@ StartedGame() {
         Reconnect(&reconnected)
         if reconnected
             return "reconnected"
-        if CapysResultScreenVisible() {
+        if IsResultScreenVisible() {
             ProcessLog("Vote Start interrupted by result screen; stopping placement setup")
             return false
         }
@@ -5310,7 +5352,7 @@ WaitForVoteStartDismissal(targetWin) {
         Reconnect(&reconnected)
         if reconnected
             return "reconnected"
-        if CapysResultScreenVisible()
+        if IsResultScreenVisible()
             return false
         if !CapysGetClientBox(&cx, &cy, &cw, &ch, &window) || window != targetWin || !WinActive("ahk_id " targetWin) {
             absent := 0
@@ -5558,7 +5600,7 @@ StartMacro(*) {
                 } else {
                     if !WinActive("ahk_id " window)
                         try WinActivate("ahk_id " window)
-                    if CapysResultScreenVisible()
+                    if IsResultScreenVisible()
                         status := "result"
                     else if IsMacroLobbyVisible() || (mode = "Cursed Womb" && CursedWombKeyPanelVisible())
                         status := "lobby"
@@ -5593,7 +5635,7 @@ StartMacro(*) {
             Sleep(retryMs)
             if macroRunning {
                 try {
-                    if !IsMacroLobbyVisible() && !CapysResultScreenVisible()
+                    if !IsMacroLobbyVisible() && !IsResultScreenVisible()
                         nextStep := RecoverToLobby()
                 }
                 catch as recoveryErr
@@ -5774,7 +5816,7 @@ ClaimChestReward() {
     maxClicks := 30  ; Safety limit
     clicks := 0
     while (clicks < maxClicks) {
-        if !CapysReadReward() || !IsObject(view := LobbyEntryView())
+        if !ContinuePromptVisible() || !IsObject(view := LobbyEntryView())
             return false
         if !WorldClick(view,560,560)
             return false
