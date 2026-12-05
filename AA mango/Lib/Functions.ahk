@@ -83,7 +83,7 @@ readInSettings(modeName := "") {
         }
         mode := modeName
         if options.Get("Mode", modeName) != modeName {
-            for key in ["Map", "Act", "Difficulty"]
+            for key in ["Map", "Act"]
                 if options.Has(key)
                     options.Delete(key)
         }
@@ -105,8 +105,6 @@ readInSettings(modeName := "") {
         actControl := ModeActControl(modeName)
         if IsObject(actControl) && !ChooseDropdownItemByText(actControl, options.Get("Act", ""))
             actControl.Choose(0)
-        if modeName = "Infinity Castle" && !ChooseDropdownItemByText(InfinityCastleDropdown, options.Get("Difficulty", ""))
-            InfinityCastleDropdown.Choose(0)
 
         ChooseDropdownItemByText(PlacementPatternDropdown, options.Get("PlacementPattern", "Capys"))
         MatchMaking.Value := options.Get("Matchmaking", "0") = "1"
@@ -183,8 +181,6 @@ SaveSettings(*) {
         content .= "Map=" (IsObject(mapControl) ? mapControl.Text : GetCurrentMapName())
         if IsObject(actControl)
             content .= "`nAct=" actControl.Text
-        if currMode = "Infinity Castle"
-            content .= "`nDifficulty=" InfinityCastleDropdown.Text
         content .= "`nPlacementPattern=" PlacementPatternDropdown.Text
         content .= "`nMatchmaking=" MatchMaking.Value
         content .= "`nReturnToLobby=" ReturnLobbyBox.Value
@@ -316,7 +312,6 @@ RefreshModeOptions(selected) {
         if IsObject(actControl)
             actControl.Visible := selected = name && mapControl.Text != ""
     }
-    InfinityCastleDropdown.Visible := selected = "Infinity Castle"
     SaveChestsBox.Visible := selected = "Dungeon"
     UpdateResultOptionsForMode(selected)
 }
@@ -355,8 +350,7 @@ ConfirmModeSelection(hideSelection := true) {
     selected := ModeDropdown.Text
     mapControl := ModeMapControl(selected)
     actControl := ModeActControl(selected)
-    if selected = "" || (IsObject(mapControl) && mapControl.Text = "") || (IsObject(actControl) && actControl.Text = "")
-        || (selected = "Infinity Castle" && InfinityCastleDropdown.Text = "") {
+    if selected = "" || (IsObject(mapControl) && mapControl.Text = "") || (IsObject(actControl) && actControl.Text = "") {
         ProcessLog("Chọn đủ chế độ, bản đồ và stage trước khi xác nhận", true)
         return false
     }
@@ -369,7 +363,7 @@ ConfirmModeSelection(hideSelection := true) {
     mode := selected
     confirmClicked := true
     for control in [ModeDropdown, MapDropdown, StoryDropdown, StoryActDropdown, PortalDropdown, LegendDropDown,
-        LegendActDropdown, RaidDropdown, RaidActDropdown, InfinityCastleDropdown, ConfirmButton, modeSelectionGroup] {
+        LegendActDropdown, RaidDropdown, RaidActDropdown, ConfirmButton, modeSelectionGroup] {
         control.Visible := false
     }
     Hotkeytext.Visible := true

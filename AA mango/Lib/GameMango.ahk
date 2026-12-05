@@ -1548,7 +1548,7 @@ InfinityMansionMovement() {
     view := LobbyEntryView()
     if !IsObject(view)
         return false
-    if !InfCastleAreasOpen(view) {
+    if !InfinityMansionAreasOpen(view) {
         if !WorldClearLobbyNotices(view) || !DismissPromoPopups(4, view)
             return false
         if !InfinityMansionClick("Areas")
@@ -1558,7 +1558,7 @@ InfinityMansionMovement() {
             view := LobbyEntryView()
             if !IsObject(view)
                 return false
-            if InfCastleAreasOpen(view)
+            if InfinityMansionAreasOpen(view)
                 break
             Sleep(150)
         }
@@ -1571,7 +1571,7 @@ InfinityMansionMovement() {
         view := LobbyEntryView()
         if !IsObject(view)
             return false
-        if !InfCastleAreasOpen(view) {
+        if !InfinityMansionAreasOpen(view) {
             ProcessLog("Infinity Mansion route: A3259ms -> W577ms")
             if !MapWalk("a", 3259)
                 return false
@@ -1883,23 +1883,6 @@ RaidMode() {
     if !(MatchMaking.Value ? FindMatch() : LobbyEntryStartSolo(view))
         return false
     return RestartStage(map)
-}
-
-InfinityCastleMode() {
-    global InfinityCastleDropdown, MatchMaking
-    difficulty := InfinityCastleDropdown.Text
-    if difficulty != "Normal" && difficulty != "Hard"
-        return false
-    view := LobbyEntryView()
-    if !IsObject(view) || !InfCastleMovement(view)
-        return false
-    label := difficulty = "Normal" ? "^(normal|easy)$" : "^hard$"
-    if !InfCastleFindDifficulty(view, label, &clickX, &clickY) || !WorldClick(view, clickX, clickY)
-        return false
-    Sleep(300)
-    if !(MatchMaking.Value ? FindMatch() : LobbyEntryStartSolo(view))
-        return false
-    return RestartStage("Infinity Castle")
 }
 
 DungeonMode() {
@@ -3055,155 +3038,13 @@ RaidMovement(view?) {
     return LobbyEntryLabel(view,cards,[612,205,185,251])
 }
 
-InfCastleMatchWord(ui, view, region, pattern, &clickX, &clickY) {
-    if !IsObject(ui) || !WorldViewValid(view)
-        return false
-    for word in ui.Words {
-        cleanWord := RegExReplace(StrLower(Trim(word.Text)), "[^a-z]", "")
-        if (cleanWord != "" && RegExMatch(cleanWord, pattern)) {
-            clickX := region[1] + (word.x + word.w / 2) / view.sx
-            clickY := region[2] + (word.y + word.h / 2) / view.sy
-            return true
-        }
-    }
-    return false
-}
-
-InfCastleHasDifficultyBoxPixels(view) {
-    if !WorldViewValid(view)
-        return false
-    hdc := DllCall("user32\GetDC", "Ptr", 0, "Ptr")
-    if !hdc
-        return false
-    greenHits := 0, redHits := 0
-    try {
-        y := 358
-        while y <= 400 {
-            syY := view.y + Round(y * view.sy)
-            x := 398
-            while x <= 444 {
-                c := DllCall("gdi32\GetPixel", "Ptr", hdc, "Int", view.x + Round(x * view.sx), "Int", syY, "UInt")
-                if (c != 0xFFFFFFFF) {
-                    r := c & 255, g := (c >> 8) & 255, b := (c >> 16) & 255
-                    if (g >= 110 && g - r >= 40 && g - b >= 20)
-                        greenHits++
-                }
-                x += 4
-            }
-            x := 465
-            while x <= 511 {
-                c := DllCall("gdi32\GetPixel", "Ptr", hdc, "Int", view.x + Round(x * view.sx), "Int", syY, "UInt")
-                if (c != 0xFFFFFFFF) {
-                    r := c & 255, g := (c >> 8) & 255, b := (c >> 16) & 255
-                    if (r >= 140 && r - g >= 55 && r - b >= 55)
-                        redHits++
-                }
-                x += 4
-            }
-            y += 4
-        }
-    } finally {
-        DllCall("user32\ReleaseDC", "Ptr", 0, "Ptr", hdc)
-    }
-    return greenHits >= 4 || redHits >= 4
-}
-
-InfCastleBoardPresent(view) {
-    if !WorldViewValid(view)
-        return false
-    if InfinityMansionPanelOpen()
-        return true
-    text := ReadUiText(220, 165, 360, 295, 2, true)
-    return WorldViewValid(view) && (RegExMatch(text, "i)select\s+difficulty")
-        || (RegExMatch(text, "i)\broom\b") && RegExMatch(text, "i)\bstart\b")))
-}
-
-InfCastleFindDifficulty(view, targetPattern, &clickX := 0, &clickY := 0, attempts := 12) {
-    region := [300, 320, 280, 120]
-    loop attempts {
-        if !WorldViewValid(view)
-            return false
-        ui := WorldReadRegion(view, region*)
-        if InfCastleMatchWord(ui, view, region, targetPattern, &clickX, &clickY)
-            return true
-        try {
-            hc := ReadHighContrastResult(view.x + Round(region[1] * view.sx), view.y + Round(region[2] * view.sy)
-                , Max(8, Round(region[3] * view.sx)), Max(8, Round(region[4] * view.sy)), 3, 0, false, true)
-            if InfCastleMatchWord(hc, view, region, targetPattern, &clickX, &clickY)
-                return true
-        }
-        if InfCastleHasDifficultyBoxPixels(view) && InfCastleBoardPresent(view) {
-            if InStr(targetPattern, "normal") {
-                clickX := 421, clickY := 382
-                return true
-            }
-            if InStr(targetPattern, "hard") {
-                clickX := 487, clickY := 382
-                return true
-            }
-        }
-        if A_Index < attempts
-            Sleep(150)
-    }
-    if attempts > 1
-        ProcessLog("Infinity Castle: difficulty unavailable (" targetPattern ")")
-    return false
-}
-
-InfCastleAreasOpen(view) {
+InfinityMansionAreasOpen(view) {
     if !WorldViewValid(view)
         return false
     if WorldImageFind("World_AreasTitle.png", view, [180, 110, 560, 195], 292, 33)
         return true
     text := ReadUiText(150, 70, 500, 140, 2, true)
     return WorldViewValid(view) && !!RegExMatch(text, "i)areas\s*\(click\s+to\s+teleport|infinity\s+castle")
-}
-
-InfCastleMovement(view?) {
-    if !IsSet(view)
-        view := LobbyEntryView()
-    if !IsObject(view)
-        return false
-    labels := "^(normal|easy|hard)$"
-    if InfCastleFindDifficulty(view, labels,,, 1)
-        return true
-    if !WorldClearLobbyNotices(view) || !DismissPromoPopups(4, view)
-        return false
-    if !WorldClick(view, 765, 475)
-        return false
-
-    openDeadline := A_TickCount + 3000
-    areasOpened := false
-    while A_TickCount < openDeadline && WorldViewValid(view) {
-        if InfCastleAreasOpen(view) {
-            areasOpened := true
-            break
-        }
-        Sleep(150)
-    }
-    if !areasOpened {
-        ProcessLog("Infinity Castle: Areas menu did not open")
-        return false
-    }
-
-    if !LobbyEntryLabel(view, "i)infinity\s+castle", [180, 120, 440, 360], true, 2) {
-        if !WorldClick(view, 370, 330)
-            return false
-    }
-
-    closeDeadline := A_TickCount + 5000
-    while A_TickCount < closeDeadline && WorldViewValid(view) {
-        if !InfCastleAreasOpen(view)
-            break
-        Sleep(150)
-    }
-    Sleep(300)
-    if !WorldViewValid(view) || !MapWalk("w", 500)
-        return false
-    Sleep(500)
-    if !WorldViewValid(view) || !MapWalk("a", 4000)
-        return false
-    return InfCastleFindDifficulty(view, labels,,, 12)
 }
 
 ; Roblox keeps showing "Don't Miss Out!" event toasts in the top-right corner.
@@ -4006,7 +3847,7 @@ ResolveSelectedMap() {
             return "Misty Village"
         if (IsSet(mode) && mode = "Farm")
             return WorldMapNames("main")[1]
-        if (IsSet(mode) && InStr("|Infinity Castle|Infinity Mansion|Summer Event|Cursed Womb|Artifacts|Dungeon|Daily Infinite Quest|", "|" mode "|"))
+        if (IsSet(mode) && InStr("|Infinity Mansion|Summer Event|Cursed Womb|Artifacts|Dungeon|Daily Infinite Quest|", "|" mode "|"))
             return ""
         if (IsSet(mode) && mode = "Story" && IsSet(StoryDropdown) && StoryDropdown.Text != "")
             return StoryDropdown.Text
@@ -5487,9 +5328,6 @@ StartSelectedMode() {
     }
     else if (ModeDropdown.Text = "Raid") {
         return RaidMode()
-    }
-    else if (ModeDropdown.Text = "Infinity Castle") {
-        return InfinityCastleMode()
     }
     else if (ModeDropdown.Text = "Dungeon") {
         return DungeonMode()

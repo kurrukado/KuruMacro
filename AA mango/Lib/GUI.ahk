@@ -11,7 +11,7 @@ if (A_ScriptFullPath = A_LineFile) {
 
 ; Basic Application Info
 global aaTitle := "KuruMacro Anime Adventures "
-global version := "v5.5"
+global version := "v5.4"
 global rblxID := "ahk_exe RobloxPlayerBeta.exe"
 ;Coordinate and Positioning Variables
 global targetWidth := 816
@@ -182,7 +182,7 @@ Hotkeytext2 := aaMainUI.Add("Text", "x807 y50 w530 h30", "F1: Chỉnh lại cử
 ;--------------MODE SELECT;--------------MODE SELECT;--------------MODE SELECT;--------------MODE SELECT;--------------MODE SELECT;--------------MODE SELECT
 global modeSelectionGroup := aaMainUI.Add("GroupBox", "x808 y38 w500 h45 Background" uiTheme[2], "Chọn chế độ")
 aaMainUI.SetFont("Bold s10 c" uiTheme[6])
-global ModeDropdown := aaMainUI.Add("DropDownList", "x818 y53 w140 h240 Choose1 +Center", ["Infinite", "Story", "Portal", "Daily Infinite Quest", "Farm", "Legend", "Raid", "Infinity Castle", "Dungeon", "Summer Event", "Infinity Mansion", "Misty Village", "Misty Infinite", "Artifacts", "Cursed Womb"])
+global ModeDropdown := aaMainUI.Add("DropDownList", "x818 y53 w140 h240 Choose1 +Center", ["Infinite", "Story", "Portal", "Daily Infinite Quest", "Farm", "Legend", "Raid", "Dungeon", "Summer Event", "Infinity Mansion", "Misty Village", "Misty Infinite", "Artifacts", "Cursed Womb"])
 global MapDropdown := aaMainUI.Add("DropDownList", "x968 y53 w150 h180 Choose1 +Center", WorldMapNames("main"))
 global StoryDropdown := aaMainUI.Add("DropDownList", "x968 y53 w150 h180 Choose0 +Center", WorldMapNames("main"))
 global StoryActDropdown := aaMainUI.Add("DropDownList", "x1128 y53 w80 h180 Choose0 +Center", ["Act 1", "Act 2", "Act 3", "Act 4", "Act 5", "Act 6", "Infinity"])
@@ -191,7 +191,6 @@ global LegendDropDown := aaMainUI.Add("DropDownlist", "x968 y53 w150 h180 Choose
 global LegendActDropdown := aaMainUI.Add("DropDownList", "x1128 y53 w80 h180 +Center", [])
 global RaidDropdown := aaMainUI.Add("DropDownList", "x968 y53 w150 h180 Choose0 +Center", ["Sacred Planet", "Strange Town", "Ruined City"])
 global RaidActDropdown := aaMainUI.Add("DropDownList", "x1128 y53 w80 h180 Choose0 +Center", ["Act 1", "Act 2", "Act 3", "Act 4", "Act 5"])
-global InfinityCastleDropdown := aaMainUI.Add("DropDownList", "x968 y53 w80 h180 Choose0 +Center", ["Normal", "Hard"])
 global ConfirmButton := aaMainUI.Add("Button", "x1218 y53 w80 h25", "Xác nhận")
 
 MapDropdown.Visible := true
@@ -202,7 +201,6 @@ LegendDropDown.Visible := false
 LegendActDropdown.Visible := false
 RaidDropdown.Visible := false
 RaidActDropdown.Visible := false
-InfinityCastleDropdown.Visible := false
 MatchMaking.Visible := true
 ReturnLobbyBox.Visible := false
 Hotkeytext.Visible := false
