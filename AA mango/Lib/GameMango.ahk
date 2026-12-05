@@ -497,19 +497,21 @@ NextUpgradePrioritySlot() {
 
 UpgradeSingleUnit(x, y, slot, coord := 0) {
     global rblxID, AutoAbilityBox, mode, UpgradePauseEpoch
+
     view := {window: WinActive(rblxID), geometry: SmartPlacementGeometry(), pauseEpoch: UpgradePauseEpoch}
     if !view.window || view.geometry = "" || !UpgradeViewStable(view)
         return false
-    if IsResultScreenVisible(1000)
+    if IsResultScreenVisible(300)
         return "ended"
     if !UnitActionAllowed()
-        return IsResultScreenVisible(1000) ? "ended" : false
+        return IsResultScreenVisible(300) ? "ended" : false
 
     oldMouseMode := A_CoordModeMouse
     CoordMode "Mouse", "Client"
     panelOpened := false, clickedUnit := false, ended := false
+
     try {
-        ; Only cancel/close when a panel is actually open.
+        ; Only cancel or close when a panel is open.
         if IsUnitPanelOpenFast() {
             SendEvent("q")
             Sleep(35)
@@ -517,9 +519,14 @@ UpgradeSingleUnit(x, y, slot, coord := 0) {
                 return false
             if !CloseUpgradeSelection(view)
                 return UpgradeViewStable(view) ? "panel-blocked" : false
-            if !UpgradeViewStable(view)
-                return false
         }
+
+        if IsResultScreenVisible(300) {
+            ended := true
+            return "ended"
+        }
+        if !UpgradeViewStable(view)
+            return false
 
         FixClick(x, y)
         clickedUnit := true
@@ -537,12 +544,17 @@ UpgradeSingleUnit(x, y, slot, coord := 0) {
                 break
             }
         }
+
+        if IsResultScreenVisible(300) {
+            ended := true
+            return "ended"
+        }
         if (IsSet(mode) && InStr(mode, "Misty") && DismissDefensePanel())
             return "no-panel"
         if !panelOpened
             return "no-panel"
 
-        ; Run Auto Ability ONCE per non-Farm unit
+        ; Run Auto Ability once per non-Farm unit.
         if !IsObject(coord) || !coord.HasOwnProp("abilityDone") || !coord.abilityDone {
             if AutoAbilityBox.Value && (slot < 1 || slot > 6 || GetUnitPlacementType(slot) != "Farm")
                 CheckAbility()
@@ -566,7 +578,7 @@ UpgradeSingleUnit(x, y, slot, coord := 0) {
         if (!isMaxLimit && beforeLevel >= targetLevel)
             return "limit"
 
-        ; Capys Batch Upgrade: keep panel open and press R up to 8 times per visit
+        ; Capys Batch Upgrade: keep the panel open for up to 8 presses.
         prevLvl := beforeLevel
         upgradedCount := 0
         staleCount := 0
@@ -576,7 +588,11 @@ UpgradeSingleUnit(x, y, slot, coord := 0) {
         while (pressIdx < maxBatch) {
             if !UpgradeViewStable(view)
                 return false
-            if (!IsUnitPanelOpenFast())
+            if IsResultScreenVisible(300) {
+                ended := true
+                return "ended"
+            }
+            if !IsUnitPanelOpenFast()
                 break
             if !PressUnitUpgrade(view)
                 return false
@@ -584,7 +600,7 @@ UpgradeSingleUnit(x, y, slot, coord := 0) {
             Sleep(300)
             pressIdx++
 
-            if IsResultScreenVisible(1000) {
+            if IsResultScreenVisible(300) {
                 ended := true
                 return "ended"
             }
@@ -593,7 +609,7 @@ UpgradeSingleUnit(x, y, slot, coord := 0) {
             if !UpgradeViewStable(view)
                 return false
 
-            ; Read level on every press for numeric targets, or at 1, 2, 4, 6, 8 for MAX
+            ; Read every press for numeric targets, or at 1, 2, 4, 6, 8 for MAX.
             if (!isMaxLimit || pressIdx = 1 || Mod(pressIdx, 2) = 0 || pressIdx = maxBatch) {
                 afterLevel := -1
                 isMax := MaxUpgrade(&afterLevel)
@@ -611,7 +627,7 @@ UpgradeSingleUnit(x, y, slot, coord := 0) {
                 } else {
                     staleCount += (!isMaxLimit || pressIdx = 1) ? 1 : 2
                     if (staleCount >= 2)
-                        break ; Insufficient Yen -> stop batch early
+                        break
                 }
             }
         }
@@ -619,7 +635,7 @@ UpgradeSingleUnit(x, y, slot, coord := 0) {
         return upgradedCount > 0
     } finally {
         try {
-            if clickedUnit && !ended && UpgradeViewStable(view)
+            if clickedUnit && !ended && UpgradeViewStable(view) && !IsResultScreenVisible(300)
                 CloseUpgradeSelection(view, true)
         } finally {
             CoordMode "Mouse", oldMouseMode
